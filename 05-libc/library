@@ -1,0 +1,22 @@
+# Compiles the library with tcc, for 05-libc/build: only the files that tcc needs, but whole,
+# with functions that it does not call (dirent.c is there for ttyname, in termios.c). In
+# /build/libc, a copy of 05-libc with the few functions of tcc's own library: conversions of
+# numbers, variable arguments, alloca. They are also put in libc.a, for the programs that gcc
+# will link.
+# 06-tools/libc/build adds the rest of the library to these objects.
+
+/tools/bin/tcc -c crt1.S crti.S crtn.S arch.S assert.c clock.c ctype.c dirent.c errno.c \
+  exec.c exit.c files.c float.c fpclassify.c fprintf.c getcwd.c getenv.c ldexp.c malloc.c \
+  multibyte.c printf.c process.c qsort.c scanf.c signal.c start.c stdio-more.c stdio.c \
+  strcase.c strerror.c string.c strtod.c strtol.c termios.c time.c libtcc1.c va_list.c \
+  alloca86_64.S
+
+/tools/bin/copy crt1.o /tools/lib/crt1.o
+/tools/bin/copy crti.o /tools/lib/crti.o
+/tools/bin/copy crtn.o /tools/lib/crtn.o
+/tools/bin/tcc -ar rcs /tools/lib/libc.a arch.o assert.o clock.o ctype.o dirent.o errno.o \
+  exec.o exit.o files.o float.o fpclassify.o fprintf.o getcwd.o getenv.o ldexp.o malloc.o \
+  multibyte.o printf.o process.o qsort.o scanf.o signal.o start.o stdio-more.o stdio.o \
+  strcase.o strerror.o string.o strtod.o strtol.o termios.o time.o libtcc1.o va_list.o \
+  alloca86_64.o
+/tools/bin/tcc -ar rcs /tools/lib/tcc/libtcc1.a libtcc1.o va_list.o alloca86_64.o

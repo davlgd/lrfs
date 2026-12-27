@@ -1,0 +1,29 @@
+# glibc, by the new GCC. It wants Python for two small scripts: bin/python3 does their work.
+export PATH=/src/08-system/bin:$PATH
+system=/system/${TARGET:?}
+cd /build
+rm -rf glibc
+mkdir glibc
+cd glibc
+CC=$TARGET-gcc CXX= ../glibc-source/configure --prefix=/usr --sysconfdir=/etc --build=$BUILD \
+  --host=$TARGET --with-headers=$system/usr/include --enable-kernel=5.10 --disable-werror \
+  --disable-profile --disable-nscd --disable-build-nscd --disable-timezone-tools \
+  --without-selinux --without-gd
+make -j$JOBS
+make install DESTDIR=$system
+rm -r "${system:?}"/var                # a Makefile for databases that are not used
+# Empty directories: the translations of the messages need msgfmt.
+rm -r "${system:?}"/usr/share/locale/*/
+
+# Only the description of UTF-8, readable without gzip.
+cd $system/usr/share/i18n
+gzip -dc charmaps/UTF-8.gz > UTF-8
+rm charmaps/*.gz
+mv UTF-8 charmaps/
+
+# The locale C.UTF-8. localedef is a program of the new system: it runs with its libraries.
+mkdir -p $system/usr/lib/locale
+I18NPATH=$PWD $system/lib64/ld-linux-x86-64.so.2 --library-path $system/lib64 \
+  $system/usr/bin/localedef --no-archive --prefix=$system -i C -f charmaps/UTF-8 C.UTF-8
+
+rm -r /build/glibc /build/glibc-source

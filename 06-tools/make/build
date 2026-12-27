@@ -1,0 +1,7 @@
+# make. Its own script build.sh replaces make.
+unpack -s /dist/make.tar /build/make
+cd /build/make
+AR="tcc -ar" LD=tcc ./configure --build=$BUILD --disable-nls --disable-dependency-tracking
+sh build.sh
+cp make /tools/bin
+rm -r /build/make

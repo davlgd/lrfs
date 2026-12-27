@@ -1,0 +1,7 @@
+# bison
+unpack -s /dist/bison.tar /build/bison
+cd /build/bison
+./configure --build=$BUILD --prefix=/tools
+make -j$JOBS
+make install
+rm -r /build/bison

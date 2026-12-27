@@ -1,0 +1,23 @@
+# The directories of the Filesystem Hierarchy Standard 3.0, and the first files of /etc.
+cd /system
+mkdir -p boot dev etc/opt home media mnt opt proc run/lock srv sys usr/share/misc usr/src
+mkdir -p var/cache var/lib/misc var/local var/log var/opt var/spool
+mkdir -p -m 700 root
+mkdir -p -m 1777 tmp var/tmp
+ln -sfn ../run var/run
+ln -sfn ../run/lock var/lock
+# /usr/local has the same links as /usr.
+(
+  mkdir -p usr/local
+  cd usr/local
+  mkdir -p bin etc games include lib lib64 share/man share/misc src
+  ln -sfn bin sbin
+  ln -sfn share/man man
+)
+install -m 644 /src/09-base/etc/* etc/
+mkdir -p usr/lib
+mv etc/os-release usr/lib/
+ln -sf ../usr/lib/os-release etc/os-release
+ln -sf ../bin/cpp usr/lib/cpp           # the standard wants it in /lib
+mkdir -p usr/share/licenses/lrfs
+install -m 644 /src/LICENSE usr/share/licenses/lrfs/

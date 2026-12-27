@@ -1,0 +1,31 @@
+# binutils: as, ld, ar and the others, for the new system, in /system/$TARGET.
+unpack -s /dist/binutils.tar /build/binutils-source
+# The assembler cuts its data in pieces, whose places depend on this alignment, that it only
+# asks to gcc. With tcc, a few jumps got another size: correct, but not the same bytes.
+sed -i 's/#if __GNUC__ >= 2/#if 1/' /build/binutils-source/gas/subsegs.c
+grep -q '^#if 1$' /build/binutils-source/gas/subsegs.c
+# ld loads its plugins with dlopen, even when they are disabled: our library does not have it.
+replace /build/binutils-source/ld/plugin.c "#ifndef HAVE_DLFCN_H" "#ifndef HAVE_DLFCN_H
+#define dlopen(name, how) 0
+#define dlsym(handle, name) 0
+#define dlclose(handle)"
+rm -rf /build/binutils
+mkdir /build/binutils
+cd /build/binutils
+# ld needs to know the order of bytes, which gcc gives.
+export CC="tcc -w -D__LITTLE_ENDIAN__" AR="tcc -ar"
+# "tcc -ar" can only make an archive in one go: libtool must not think that a command is limited
+# to 512 characters. If libbfd was not installed, it would also open an archive to make another.
+export lt_cv_sys_max_cmd_len=1000000
+# With mmap, a function called before main gives the size of a page, by an attribute that
+# binutils keeps for gcc alone. Without it, ld and strip stop.
+export ac_cv_func_mmap_fixed_mapped=no
+../binutils-source/configure --prefix=/tools --build=$BUILD --target=$TARGET \
+  --with-sysroot=/system/$TARGET --enable-install-libbfd --disable-shared --disable-gprofng \
+  --enable-deterministic-archives
+make -j$JOBS
+make install
+# The same programs, under their usual names, for what is compiled here.
+cd /tools/bin
+ln -sf ../$TARGET/bin/* .
+rm -r /build/binutils /build/binutils-source

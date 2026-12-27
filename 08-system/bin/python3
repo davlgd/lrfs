@@ -1,0 +1,61 @@
+#!/tools/bin/sh
+# The build of glibc uses Python for two small scripts, done here with awk and sed, and to prepare
+# tests, that make can do without.
+case $1 in --version) echo "Python 3.99"; exit;; -B) shift;; esac
+script=$1
+shift
+
+# C expressions, whose values the compiler gives, become "#define NAME VALUE" (for an assembler
+# file) or "NAME = VALUE" (--python).
+as_const() {
+  format='#define %s %s\n'
+  for arg; do
+    case $arg in
+    --cc=*) cc=${arg#--cc=};;
+    --python) format='%s = %s\n';;
+    -*) echo "python3: unknown option $arg" >&2; exit 1;;
+    *) sym=$arg;;
+    esac
+  done
+  code=$(awk '
+    function start() { if (!started++) print "void dummy (void) {" }
+    NF == 0 { next }
+    /^[ \t]*#/ { print; next }
+    { start() }
+    $1 == "--" { next }
+    { name = $1; if (NF > 1) sub(/^[ \t]*[^ \t]+[ \t]+/, "")
+      print "asm (\"@@@" name "@@@%0@@@\" : : \"i\" ((long int) (" $0 ")));" }
+    END { start(); print "}" }' "$sym") &&
+  code=$(echo "$code" | eval "$cc -S -o - -x c -") || exit
+  echo "$code" | sed -n 's/.*@@@\(.*\)@@@[^0-9-]*\(.*\)@@@.*/\1 \2/p' | sort -u |
+    while read -r name value; do printf "$format" "$name" "$value"; done
+}
+
+# Characters and what replaces them in ASCII, as C tables.
+translit() {
+  awk '
+    /^"/ {
+      split($0, part, /"[ \t]+"/)
+      from = substr(part[1], 2); to = part[2]; sub(/"[ \t]*(#.*)?$/, "", to)
+      sep = n++ ? "," : ""; zero = sep ? "L\"\\0\" " : ""
+      from_idx = from_idx sep "\n" from_pos + 0
+      from_tbl = from_tbl "\n" zero "L\"" from "\""
+      to_idx = to_idx sep "\n" to_pos + 0
+      to_tbl = to_tbl "\n" zero "L\"" to "\\0\""
+      from_pos += gsub(/\\x/, "", from) + 1
+      gsub(/\\./, "x", to); to_pos += length(to) + 2
+    }
+    END {
+      print "#include <stdint.h>\n#define NTRANSLIT " n
+      print "static const uint32_t translit_from_idx[] = {" from_idx "\n};"
+      print "static const wchar_t translit_from_tbl[] =" from_tbl ";"
+      print "static const uint32_t translit_to_idx[] = {" to_idx "\n};"
+      print "static const wchar_t translit_to_tbl[] =" to_tbl ";"
+    }'
+}
+
+case $script in
+*gen-as-const.py) as_const "$@";;
+*gen-translit.py) translit;;
+*) echo "python3: only for two scripts, not $script" >&2; exit 1;;
+esac

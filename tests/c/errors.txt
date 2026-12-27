@@ -1,0 +1,175 @@
+1: unknown name 'y'|int f(void) { return y; }
+2: unknown name 'y'|int x;@int f(void) { return y; }
+1: this is not a type: 'a'|int f(a) int a; { return a; }
+1: unknown name 'foo'|int f(void) { return foo(); }
+1: type expected|main(void) { return 0; }
+1: type expected|int f(void) { register i; return 0; }
+1: constant expected|char a[3] = { "abc"[0], 'b' };
+1: type expected|int f() int a; { return a; }
+1: unknown name 'L'|int *s = L"wide";
+1: unknown name 'L'|int c = L'w';
+1: unexpected word '{'|struct s { int a; }; void f(void) { struct s x; x = (struct s){ 1 }; }
+1: the size of this type is not known|int f(void) { return sizeof(int[]){ 1, 2 }; }
+1: unsupported directive 'pragma'|#pragma pack(1)
+1: unsupported directive 'line'|#line 12
+1: type expected|struct s { char a; int b; } __attribute__((packed));
+1: unexpected word '__attribute__'|int x __attribute__((aligned(64)));
+1: unsupported directive 'error'|#error stop here
+3: missing #endif|#if 1
+1: #else without #if|#else
+1: #endif without #if|#endif
+3: second #else|#if 1@#else@#else@#endif
+1: cannot find the file 'none.h'|#include "none.h"
+1: cannot find the file 'none.h'|#include <none.h>
+2: wrong number of arguments for a macro|#define A(x, y) x@int x = A(1);
+2: unfinished macro call|#define A(x) x@int x = A(1;
+2: # and ## are only supported with a name or a number|#define A(x) x ## +@int x = A(1);
+1: # without a parameter|#define A(x) # y
+1: ## without a word before|#define A ## b
+1: missing )|#define A(x...) x
+1: constant expected|#if 1 / 0@#endif
+1: unfinished comment|int x; /* never closed
+1: missing quote|char *s = "abc;
+1: unexpected word '$'|int x = 1 $ 2;
+1: unknown escape|char *s = "\q";
+1: only one character is supported between quotes|int c = 'ab';
+1: bad character|int c = '\400';
+1: number too big: '18446744073709551616'|unsigned long x = 18446744073709551616;
+1: number too big: '9223372036854775808'|unsigned long x = 9223372036854775808;
+1: bad number '12abc'|int x = 12abc;
+1: bad number '09'|int x = 09;
+1: unsupported number '1.5e'|double x = 1.5e;
+1: already defined: 'x'|void f(void) { int x; int x; }
+1: already defined: 'x'|int x = 1; int x = 2;
+1: already defined differently: 'x'|int x; long x;
+1: already defined differently: 'f'|int f(int); int f(long);
+1: already defined differently: 's'|struct s { int a; }; union s x;
+1: already defined: 's'|struct s { int a; }; struct s { int b; };
+1: already defined: 'a'|struct s { int a; int a; };
+1: already defined: 'f'|int f(void) { return 1; } int f(void) { return 2; }
+1: the size of this type is not known|struct s x[2];
+1: the size of this type is not known|struct s; int x = sizeof(struct s);
+1: the size of this type is not known|int f(struct s *p) { return p[1].x; }
+1: the size of this type is not known|struct s x;
+1: the size of this type is not known|struct s x; struct s { int a; };
+1: this is not a struct|int f(int x) { return x.a; }
+1: unknown member 'b'|struct s { int a; }; int f(struct s *p) { return p->b; }
+1: this is not a pointer|int f(int x) { return *x; }
+1: this is not a function|int f(int x) { return x(1); }
+1: too few arguments|int g(int, int); int f(void) { return g(1); }
+1: too many arguments|int g(int); int f(void) { return g(1, 2); }
+1: not a variable|void f(void) { 1 = 2; }
+1: not a variable|void f(int x) { x + 1 = 2; }
+1: not a variable|void f(void) { int a[2], b[2]; a = b; }
+1: not a variable|int *f(int x) { return &(x + 1); }
+1: not a variable|void f(int x) { ((long)x)++; }
+1: a bit-field has no address|struct s { int a : 3; } x; int *p = &x.a;
+1: a bit-field has no size|struct s { int a : 3; } x; int n = sizeof(x.a);
+1: bad bit-field|struct s { int a : 33; };
+1: bad bit-field|struct s { float a : 3; };
+1: wrong types|struct s { int a; } x, y; int f(void) { return x == y; }
+1: wrong types|struct s { int a; } x; int f(void) { return x; }
+1: wrong types|int *p; int x = 1; void f(void) { p = x; }
+1: wrong types|int *p; void f(void) { int x = p; }
+1: wrong types|int f(int *p, int *q) { return p + q; }
+1: wrong types|int f(double x) { return x % 2; }
+1: wrong types|int f(double x) { return x << 2; }
+1: wrong types|int f(double x) { return ~x; }
+1: wrong types|int *f(double x) { return (int *)x; }
+1: wrong types|void g(void); int f(void) { return g(); }
+1: wrong types|long double long x;
+1: wrong types|void x;
+1: shift by a wrong number of bits|int x = 1 << 32;
+1: constant expected|int f(int n) { static int a[n]; return 0; }
+1: constant expected|int f(int n) { switch (n) { case n: return 1; } return 0; }
+1: constant expected|int y; int x = y;
+1: constant expected|double x = 1.0 / 3;
+1: constant expected|int x; int y = (int)&x;
+1: unknown name 'n'|struct s { int a[n]; };
+1: this case is already there|int f(int n) { switch (n) { case 1: case 1: return 1; } return 0; }
+1: this case is already there|int f(int n) { switch (n) { default: default: return 1; } return 0; }
+1: unexpected word '...'|int f(int n) { switch (n) { case 5 ... 1: return 1; } return 0; }
+1: missing label: 'out'|void f(void) { goto out; }
+1: unexpected word 'break'|void f(void) { break; }
+1: unexpected word 'case'|void f(void) { case 1: ; }
+1: a value is expected|int f(void) { return; }
+1: this function returns nothing|void f(void) { return 1; }
+1: too many initial values|int a[2] = { 1, 2, 3 };
+1: too many initial values|struct s { int a; } x = { 1, 2 };
+1: string too long|char s[2] = "abcd";
+1: unexpected word '['|int a[3] = { 1, [0] = 2 };
+1: unexpected word '['|int a[3] = { [3] = 2 };
+1: no initial value is supported for this member|struct s { int n; int a[]; } x = { 1, { 2 } };
+1: too big for an enum|enum { A = 0x80000000 };
+1: parameter without a name|int f(int) { return 1; }
+1: type expected|x;
+1: unexpected word 'int'|int f(void) { return 1 int; }
+1: unexpected word ')'|int f(void) { return (1 + ); }
+3: unexpected end|int f(void) { return 1;
+1: this is not a byte|void f(void) { __code(256); }
+1: unknown name '__asm__'|void f(void) { __asm__("nop"); }
+1: unknown name '__builtin_expect'|int f(int x) { return __builtin_expect(x, 0); }
+1: type expected|struct s { _Bool a; };
+1: type expected|_Bool x;
+1: unknown name '__alignof__'|int x = __alignof__(int);
+1: unexpected word '+'|int x = +1;
+1: type expected|int f();
+1: a struct as an argument is not supported|struct s { int a; }; int f(struct s x);
+1: a struct as an argument is not supported|struct s { int a; } x; int f(int, ...); int g(void) { return f(1, x); }
+1: a struct as a result is not supported|struct s { int a; } x; struct s f(void) { return x; }
+1: a struct as a result is not supported|struct s { int a; }; struct s f(void); void g(void) { f(); }
+1: unexpected word 'x'|enum e { A }; enum e x;
+1: unexpected word ':'|struct s { int a : 3, : 2; };
+1: bad bit-field|struct s { int a : 0; };
+1: already defined: 'T'|typedef int T; typedef int T;
+1: already defined differently: 'a'|extern int a[]; int a[3];
+1: unsupported number '1.5'|double x = 1.5;
+1: unsupported number '1.'|double x = 1.;
+1: unsupported number '1.00'|double x = 1.00;
+1: unsupported number '1.0f'|float x = 1.0f;
+1: unsupported number '0x1.0'|double x = 0x1.0;
+1: bad number '1e5'|double x = 1e5;
+1: unexpected word '.'|double x = .5;
+1: constant expected|double x = 1.0;
+1: number too big: '18446744073709551620'|unsigned long x = 18446744073709551620;
+1: number too big: '0x10000000000000000'|unsigned long x = 0x10000000000000000;
+1: unknown escape|char *s = "\x41";
+1: unexpected word '1'|int a[2][2] = { 1, 2, 3, 4 };
+1: wrong types|struct s { struct { int a; } b; } x = { 1 };
+1: too many initial values|int x = { 1 };
+1: unexpected word '.'|struct s { int a; } x = { .a = 1 };
+1: wrong types|char s[] = { "abc" };
+1: no initial value is supported for this member|struct s { int a : 3; } x = { 1 };
+1: unexpected word 'a'|void f(void) { void *a[] = { a }; }
+1: unexpected word 'int'|void f(void) { for (int i = 0; ; ) ; }
+1: this function returns nothing|void g(void); void f(void) { return g(); }
+1: unexpected word '...'|int f(int n) { switch (n) { case 1 ... 3: return 1; } return 0; }
+1: the size of this type is not known|int f(int n) { int a[n]; return sizeof a; }
+1: constant expected|int f(int n) { int a[2][n]; return 0; }
+1: constant expected|int f(int n) { struct { int a[n]; } x; return 0; }
+1: constant expected|int f(int n) { typedef int T[n]; return 0; }
+1: not a variable|struct s { int a; } x, y; int f(void) { return (x = y).a; }
+1: name expected|#define A() 1
+1: name expected|#define A(x, ...) x
+2: arguments expected after the macro 'A'|#define A(x) x@int A;
+2: # and ## are only supported with a name or a number|#define A(x) #x@char *s = A(1 + 2);
+2: # and ## are only supported with a name or a number|#define A(x) #x@char *s = A();
+2: ## without a word before|#define A(x, y) x ## y@int x = A(, 1);
+2: file name expected|#define A <near.h>@#include A
+1: unexpected word 'A'|#if A@#endif
+1: unknown directive|#
+1: unknown name '__LINE__'|int x = __LINE__;
+1: unknown name '__FILE__'|char *s = __FILE__;
+1: unknown name '__func__'|int f(void) { return *__func__; }
+0: this is not a text|int x;
+1: the size of this type is not known|void *f(void *p) { return p + 1; }
+3: arguments expected after the macro 'A'|#define A(x) x@#define B(m, x) m x@int x = B(A, (1));
+1: unexpected word ';'|typedef struct { int a; } T; struct s { T; int b; };
+1: already defined: 's'|struct s { int a; }; void f(void) { struct s { char b; } x; }
+1: unexpected character|int x = 1 é 2;
+1: unexpected word '{'|int f(void) { int g(void) { return 1; } return g(); }
+1: this array must be in the first block of the function, before any label|void f(int n) { while (1) { int a[n]; } }
+1: this array must be in the first block of the function, before any label|void f(int n) { again: ; int a[n]; if (n) goto again; }
+1: constant expected|int n; int a[n];
+1: constant expected|int f(int n) { struct { int a[n][sizeof(int)]; } x; return 0; }
+1: constant expected|int f(int n) { int (*p[3])[n]; return 0; }

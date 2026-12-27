@@ -1,0 +1,75 @@
+# The headers of Linux for user programs. This does what "make headers_install" does, with
+# no compiler, no rsync and no unifdef: awk removes the parts for the kernel.
+cd /build/linux-source
+uapi=arch/x86/include/uapi/asm
+out=/system/$TARGET/usr/include
+mkdir -p $out/asm generated
+
+# Generated headers: numbers of the system calls, asm-generic ones, version.
+table() { sh scripts/syscallhdr.sh --emit-nr "$@"; }
+calls=arch/x86/entry/syscalls
+table --abis i386 $calls/syscall_32.tbl generated/unistd_32.h
+table --abis common,64 $calls/syscall_64.tbl generated/unistd_64.h
+table --abis common,x32 --offset __X32_SYSCALL_BIT $calls/syscall_64.tbl generated/unistd_x32.h
+for header in $(sed -n 's/^mandatory-y += //p' include/uapi/asm-generic/Kbuild) \
+  $(sed -n 's/^generic-y += //p' $uapi/Kbuild); do
+  [ -f $uapi/$header ] || echo "#include <asm-generic/$header>" > generated/$header
+done
+mkdir -p $out/linux
+set -- $(sed -n 's/^\(VERSION\|PATCHLEVEL\|SUBLEVEL\) = //p' Makefile)      # such as 6 18 0
+cat > $out/linux/version.h <<EOF
+#define LINUX_VERSION_CODE $(($1 * 65536 + $2 * 256 + ($3 > 255 ? 255 : $3)))
+#define KERNEL_VERSION(a,b,c) (((a) << 16) + ((b) << 8) + ((c) > 255 ? 255 : (c)))
+#define LINUX_VERSION_MAJOR $1
+#define LINUX_VERSION_PATCHLEVEL $2
+#define LINUX_VERSION_SUBLEVEL $3
+EOF
+
+cat > user.awk <<'EOF'
+# Keeps what "unifdef -U__KERNEL__ -D__EXPORTED_HEADERS__" keeps. Conditions that also depend on
+# something else stay as they are: __KERNEL__ is not defined for user programs.
+/^[ \t]*#[ \t]*if/ {
+  line = $0
+  sub(/\/\*.*/, "", line); gsub(/[ \t()]/, "", line)
+  depth++
+  if (line == "#ifndef__KERNEL__" || line == "#if!defined__KERNEL__") known[depth] = "true"
+  else if (line == "#ifdef__KERNEL__" || line == "#ifdefined__KERNEL__" ||
+    line == "#ifndef__EXPORTED_HEADERS__") known[depth] = "false"
+  else known[depth] = ""
+  if (known[depth] == "false") hidden++
+  if (known[depth] != "") next
+}
+/^[ \t]*#[ \t]*elif/ && known[depth] == "false" {
+  known[depth] = ""; hidden--
+  sub(/elif/, "if")
+}
+/^[ \t]*#[ \t]*else/ && known[depth] != "" {
+  if (known[depth] == "false") { hidden--; known[depth] = "true" }
+  else { hidden++; known[depth] = "false" }
+  next
+}
+/^[ \t]*#[ \t]*endif/ {
+  was = known[depth--]
+  if (was == "false") hidden--
+  if (was != "") next
+}
+!hidden
+EOF
+# These rules are the ones of scripts/headers_install.sh, in Linux, under the GPL 2.0.
+install_headers() {                    # FROM TO
+  (cd $1; find . -name '*.h') | while read -r header; do
+    mkdir -p $2/${header%/*}
+    sed -E -e '
+      s/([[:space:](])(__user|__force|__iomem)[[:space:]]/\1/g
+      s/__attribute_const__([[:space:]]|$)/\1/g
+      s@^#include <linux/compiler.h>@@
+      s/(^|[^a-zA-Z0-9])__packed([^a-zA-Z0-9_]|$)/\1__attribute__((packed))\2/g
+      s/(^|[[:space:](])(inline|asm|volatile)([[:space:](]|$)/\1__\2__\3/g
+      s@#(ifndef|define|endif[[:space:]]*/[*])[[:space:]]*_UAPI@#\1 @' $1/$header |
+      awk -f user.awk > $2/$header
+  done
+}
+install_headers include/uapi $out
+install_headers $uapi $out/asm
+install_headers generated $out/asm
+rm -r /build/linux-source

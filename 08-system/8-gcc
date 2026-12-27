@@ -1,0 +1,27 @@
+# GCC for the new system, compiled by the same version of itself: what comes out does not
+# depend on the compiler of the compiler, and a third one would change nothing.
+cd /build
+rm -rf gcc
+mkdir gcc
+cd gcc
+../gcc-source/configure --prefix=/usr --build=$BUILD --host=$TARGET --target=$TARGET \
+  --with-build-sysroot=/system/$TARGET $GCC_OPTIONS --with-glibc-version=$(cat ../glibc-version)
+make -j$JOBS all-gcc MAKEINFO=true
+make install-gcc MAKEINFO=true DESTDIR=/system/$TARGET
+
+# Its libraries are those of part 5, already made by this version of GCC. To build them here would
+# be worse: the headers of the C++ library of /tools would hide those of glibc.
+usr=/system/${TARGET:?}/usr
+version=$(cat ../gcc-source/gcc/BASE-VER)
+gcc=lib/gcc/$TARGET/$version
+cp -a /tools/$TARGET/lib64/. $usr/lib64/
+cp -a /tools/$TARGET/include/c++ $usr/include/
+cp -a /tools/$gcc/*.o /tools/$gcc/*.a $usr/$gcc/
+cp -a /tools/$gcc/include/unwind.h /tools/$gcc/include/gcov.h $usr/$gcc/include/
+rm "${usr:?}"/lib64/*.la "${usr:?}"/lib64/*-gdb.py
+rm -r "${usr:?}/${gcc:?}/install-tools" "${usr:?}/libexec/gcc/${TARGET:?}/$version/install-tools"
+ln -sf gcc $usr/bin/cc
+# Without perl, two manuals were replaced by a word.
+cp ../gcc-source/gcc/doc/gcc.1 ../gcc-source/gcc/doc/g++.1 $usr/share/man/man1/
+rmdir $usr/share/man/man3               # empty
+rm -r /build/gcc /build/gcc-source

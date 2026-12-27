@@ -1,0 +1,5 @@
+NAME="Linux Really From Scratch"
+PRETTY_NAME="Linux Really From Scratch"
+ID=lrfs
+VERSION_ID=20261229.0
+HOME_URL="https://github.com/davlgd/lrfs"

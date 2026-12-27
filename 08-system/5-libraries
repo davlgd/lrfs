@@ -1,0 +1,18 @@
+# libgcc again, now with glibc: shared, with C++ exceptions. Then libatomic and the C++ library.
+# "-o all-gcc": the compilers are ready, make must not look at them again.
+cd /build/cross
+gcc=/tools/lib/gcc/$TARGET/$(cat ../gcc-source/gcc/BASE-VER)
+rm -f $gcc/libatomic_asneeded.a
+rm -rf "${TARGET:?}"
+flags="CFLAGS_FOR_TARGET=-O2 CXXFLAGS_FOR_TARGET=-O2 MAKEINFO=true"
+# configure only looks for iconv when a system builds its own library. It is in glibc, and
+# std::format needs it.
+make -j$JOBS -o all-gcc configure-target-libstdc++-v3 $flags
+sed -i 's:/\* #undef HAVE_ICONV \*/:#define HAVE_ICONV 1:' $TARGET/libstdc++-v3/config.h
+grep -q '^#define HAVE_ICONV 1' $TARGET/libstdc++-v3/config.h
+make -j$JOBS -o all-gcc all-target-libgcc all-target-libatomic all-target-libstdc++-v3 $flags
+make -o all-gcc install-target-libgcc install-target-libatomic install-target-libstdc++-v3 $flags
+rm -r /build/cross
+# Without debugging information, now: the final system has these files, and a program linked with
+# them there must be the same as one linked here.
+$TARGET-strip -g $gcc/*.o $gcc/*.a /tools/$TARGET/lib64/libgcc_s.so.1

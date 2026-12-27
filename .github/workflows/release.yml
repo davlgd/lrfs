@@ -1,0 +1,64 @@
+name: Release
+
+# Builds the system, then makes a draft of the release, which only those who can write to this
+# repository see. When the draft is right, run it again with "publish": if the new build gives the
+# same files, it signs them, which writes their checksums in a public log, and publishes the draft.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Sign and publish the draft, if a new build gives the same files
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  release:
+    name: Build the release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for the draft, which must only exist to be published
+        run: |
+          version=$(sed -n 's/^VERSION_ID=//p' 09-base/etc/os-release)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          found=$(gh release list --limit 100 --json tagName,isDraft \
+            -q ".[] | select(.tagName == \"$version\") | .isDraft")
+          echo "version $version, draft: ${found:-none}"
+          [ "$found" = "$WANTED" ]
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ inputs.publish && 'true' || '' }}
+      - run: docker build --progress plain --output system .
+      - run: docker build --target sources --output sources .
+      - run: ./release.sh system sources/dist release
+      - if: ${{ !inputs.publish }}
+        run: >
+          gh release create "$VERSION" --draft --target "$GITHUB_SHA" --title "lrfs $VERSION"
+          --notes-file release.md release/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: inputs.publish
+        run: gh release download "$VERSION" --dir draft && diff -r draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: inputs.publish
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/*
+      - if: inputs.publish
+        run: gh release edit "$VERSION" --draft=false --target "$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}

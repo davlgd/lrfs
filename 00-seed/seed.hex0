@@ -1,0 +1,105 @@
+# seed OUTPUT INPUT
+# Turns pairs of hexadecimal digits into bytes. '#' starts a comment.
+# Anything that is neither a digit nor a comment is ignored, and so is a single
+# digit left at the end.
+#
+# This file is the source of the seed, the only binary of the whole chain, and
+# is written in the language the seed reads: given this file, the seed must
+# rebuild itself. Left: the bytes. Right: what they mean.
+# [078] is the offset of a place in the file. The file is loaded at 0x400000.
+
+# elf: [000]
+  7F 45 4C 46                     # db 0x7F,"ELF"         ; magic number
+  02 01 01 00                     # db 2,1,1,0            ; 64-bit, little endian, version 1, System V ABI
+  00 00 00 00 00 00 00 00         # dq 0                  ; padding
+  02 00 3E 00                     # dw 2,62               ; executable file, x86-64
+  01 00 00 00                     # dd 1                  ; version 1
+  78 00 40 00 00 00 00 00         # dq start              ; entry point
+  40 00 00 00 00 00 00 00         # dq 64                 ; program header offset
+  00 00 00 00 00 00 00 00         # dq 0                  ; no section headers
+  00 00 00 00                     # dd 0                  ; flags
+  40 00 38 00 01 00               # dw 64,56,1            ; ELF header size, program header size, one program header
+  00 00 00 00 00 00               # dw 0,0,0              ; no section headers
+# segment_header: [040]
+  01 00 00 00 05 00 00 00         # dd 1,5                ; loadable segment, readable and executable
+  00 00 00 00 00 00 00 00         # dq 0                  ; offset in the file
+  00 00 40 00 00 00 00 00 00 00 40 00 00 00 00 00 # dq elf,elf            ; virtual and physical address
+  01 01 00 00 00 00 00 00         # dq end-elf            ; size in the file
+  01 01 00 00 00 00 00 00         # dq end-elf            ; size in memory
+  00 10 00 00 00 00 00 00         # dq 0x1000             ; alignment
+
+# start: [078]
+  58                              # pop rax               ; argc, ignored
+  58                              # pop rax               ; argv[0], ignored
+  5F                              # pop rdi               ; argv[1]: output path
+  BE 41 02 00 00                  # mov esi,0x241         ; O_WRONLY | O_CREAT | O_TRUNC
+  BA ED 01 00 00                  # mov edx,0x1ED         ; mode 0755
+  6A 02                           # push 2
+  58                              # pop rax               ; system call 2: open
+  0F 05                           # syscall
+  89 C3                           # mov ebx,eax           ; ebx = output file
+  5F                              # pop rdi               ; argv[2]: input path
+  31 F6                           # xor esi,esi           ; O_RDONLY
+  6A 02                           # push 2
+  58                              # pop rax               ; system call 2: open
+  0F 05                           # syscall
+  89 C5                           # mov ebp,eax           ; ebp = input file
+
+# new_byte: [096]
+  6A 01                           # push 1
+  41 5C                           # pop r12               ; r12 = digits read so far, below a marker bit
+
+# digit: [09A]
+  E8 43 00 00 00                  # call getc
+  3C 23                           # cmp al,'#'
+  74 34                           # je comment
+  2C 30                           # sub al,'0'
+  3C 0A                           # cmp al,10
+  72 0A                           # jb add_digit          ; '0' to '9'
+  0C 20                           # or al,0x20            ; same value for upper and lower case
+  2C 31                           # sub al,'a'-'0'
+  3C 06                           # cmp al,6
+  73 E9                           # jae digit             ; not a digit: ignore it
+  04 0A                           # add al,10             ; 'A' to 'F'
+# add_digit: [0B3]
+  41 C1 E4 04                     # shl r12d,4
+  41 09 C4                        # or r12d,eax
+  41 0F BA E4 08                  # bt r12d,8             ; has the marker moved up by two digits?
+  73 D9                           # jnc digit
+  41 54                           # push r12
+  89 DF                           # mov edi,ebx           ; output file
+  48 89 E6                        # mov rsi,rsp           ; the byte is on the stack
+  6A 01                           # push 1
+  5A                              # pop rdx               ; one byte
+  89 D0                           # mov eax,edx           ; system call 1: write
+  0F 05                           # syscall
+  39 D0                           # cmp eax,edx           ; was it written?
+  75 25                           # jne exit
+  41 5C                           # pop r12
+  EB BF                           # jmp new_byte
+
+# comment: [0D7]
+  E8 06 00 00 00                  # call getc
+  3C 0A                           # cmp al,10             ; end of line?
+  75 F7                           # jne comment
+  EB B8                           # jmp digit
+
+# getc: [0E2] eax = next character; ends the program at end of file
+  50                              # push rax              ; room for one character
+  89 EF                           # mov edi,ebp           ; input file
+  48 89 E6                        # mov rsi,rsp
+  6A 01                           # push 1
+  5A                              # pop rdx               ; one byte
+  31 C0                           # xor eax,eax           ; system call 0: read
+  0F 05                           # syscall
+  85 C0                           # test eax,eax
+  7E 05                           # jle exit
+  58                              # pop rax
+  0F B6 C0                        # movzx eax,al
+  C3                              # ret
+
+# exit: [0F8] eax = 0 at end of file, negative if a call failed
+  89 C7                           # mov edi,eax           ; status: 0 only at end of file
+  B8 3C 00 00 00                  # mov eax,60            ; system call 60: exit
+  0F 05                           # syscall
+# end: [end]

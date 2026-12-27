@@ -1,0 +1,27 @@
+# bash, the shell of the new system.
+cd /build
+rm -rf bash
+mkdir bash
+cd bash
+tar xf /dist/bash.tar --strip-components=1
+for file in /dist/bash-*.patch; do
+  [ -e "$file" ] || continue            # a new version can have none
+  awk -f /src/08-system/correct.awk "$file"
+done
+touch configure                         # already corrected: there is no autoconf to make it again
+# Answers for a system that cannot run yet: configure would guess an old one, and bash would lose
+# <(COMMAND) and printf %a. They are those that it finds itself in the new system, except the last
+# one: there is no /var/mail yet.
+export bash_cv_dev_fd=standard bash_cv_dev_stdin=present bash_cv_sys_named_pipes=present \
+  bash_cv_getcwd_malloc=yes bash_cv_printf_a_format=yes bash_cv_unusable_rtsigs=no \
+  bash_cv_ulimit_maxfds=yes bash_cv_wexitstatus_offset=8 bash_cv_mail_dir=/var/mail
+./configure --prefix=/usr --build=$BUILD --host=$TARGET --disable-nls \
+  --without-bash-malloc
+make -j$JOBS
+make install DESTDIR=/system/$TARGET
+ln -sf bash /system/$TARGET/usr/bin/sh
+# Examples of commands that bash can load, and what serves to write others.
+usr=/system/${TARGET:?}/usr
+rm -r "$usr/lib/bash" "$usr/lib/pkgconfig" "$usr/include/bash"
+sh /src/licenses.sh "$usr/share/licenses/bash"
+rm -r /build/bash

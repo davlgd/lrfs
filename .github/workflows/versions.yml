@@ -1,0 +1,30 @@
+name: New versions
+
+# Opens an issue when a program of the Dockerfile has a newer version. One issue at a time, which
+# follows the list. Once closed, it only comes back when the list changes.
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency: versions
+
+jobs:
+  look:
+    name: Look for new versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -I tests/new-versions.py | tee list
+        shell: bash
+      - run: tests/new-versions-issue.sh list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

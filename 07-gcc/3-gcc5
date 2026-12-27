@@ -1,0 +1,29 @@
+# GCC 5.5, by GCC 4.7.4, whose place it takes in /tools. It can compile the GCC of step 8.
+cd /build
+rm -rf gcc5-source gcc5
+mkdir gcc5-source
+tar xf /dist/gcc5.tar -C gcc5-source --strip-components=1 --exclude='gcc-*/gcc/testsuite/*' \
+  --exclude='gcc-*/libjava/*' --exclude='gcc-*/libgo/*' --exclude='gcc-*/gcc/ada/*'
+cd gcc5-source
+for name in gmp mpfr mpc; do
+  mkdir $name
+  tar xf /dist/$name.tar -C $name --strip-components=1
+done
+# This file comes ready for a system with complex.h. configure makes the right one.
+rm mpc/src/mpc-impl.h
+# No copies of our headers, with corrections that they do not need.
+echo "exit 0" > fixincludes/fixinc.in
+mkdir ../gcc5
+cd ../gcc5
+# gmp is written in C99, which GCC 4.7 only accepts when asked.
+CC="gcc -std=gnu99" CXX=g++ CFLAGS=-O1 CXXFLAGS=-O1 ../gcc5-source/configure --prefix=/tools \
+  --build=x86_64-pc-linux-gnu --with-native-system-header-dir=/tools/include \
+  --with-local-prefix=/tools --enable-languages=c,c++ --disable-bootstrap --disable-shared \
+  --disable-threads --disable-multilib --disable-nls --disable-lto --disable-plugin \
+  --disable-libcc1 --disable-decimal-float --disable-libquadmath --disable-libssp \
+  --disable-libgomp --disable-libstdcxx-pch --enable-initfini-array
+make -j$JOBS all-gcc MAKEINFO=true INHIBIT_LIBC_CFLAGS=-Dinhibit_libc
+make -j$JOBS all-target-libgcc all-target-libstdc++-v3 MAKEINFO=true CFLAGS_FOR_TARGET=-O2 \
+  CXXFLAGS_FOR_TARGET=-O2 INHIBIT_LIBC_CFLAGS=-Dinhibit_libc LDFLAGS_FOR_TARGET=-B/tools/lib/
+make install-gcc install-target-libgcc install-target-libstdc++-v3 MAKEINFO=true
+rm -r /build/gcc5 /build/gcc5-source

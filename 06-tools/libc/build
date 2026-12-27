@@ -1,0 +1,23 @@
+# The rest of our library, for the other tools: run /src/06-tools/libc/build
+#
+# 05-libc has the part that tcc needs, and its build left it in /build/libc, compiled by the
+# final tcc. The archive is made again with everything.
+
+/tools/bin/copy /src/06-tools/libc/include /tools/include
+/tools/bin/copy /src/06-tools/libc /build/libc
+cd /build/libc
+/tools/bin/tcc -c access.c asprintf.c calls.c ctype-tables.c dprintf.c fenv.c fnmatch.c \
+  getline.c getopt.c integers.c libgen.c locale.c math.c mktime.c passwd.c popen.c rand.c \
+  realpath.c siglongjmp.c statvfs.c stdio-ext.c strdup.c strftime.c string-more.c strsignal.c \
+  system.c tmpfile.c utimes.c wchar.c wctype.c wide-io.c x87.S
+
+/tools/bin/tcc -ar rcs /tools/lib/libc.a access.o arch.o asprintf.o assert.o calls.o clock.o \
+  ctype.o ctype-tables.o dirent.o dprintf.o errno.o exec.o exit.o fenv.o files.o float.o \
+  fnmatch.o fpclassify.o fprintf.o getcwd.o getenv.o getline.o getopt.o integers.o ldexp.o \
+  libgen.o locale.o malloc.o math.o mktime.o multibyte.o passwd.o popen.o printf.o process.o \
+  qsort.o rand.o realpath.o scanf.o siglongjmp.o signal.o start.o statvfs.o stdio.o \
+  stdio-ext.o stdio-more.o strcase.o strdup.o strerror.o strftime.o string.o string-more.o \
+  strsignal.o strtod.o strtol.o system.o termios.o time.o tmpfile.o utimes.o wchar.o wctype.o \
+  wide-io.o x87.o libtcc1.o va_list.o alloca86_64.o
+# Everything is in libc.a, but programs also ask for -lm.
+/tools/bin/tcc -ar rcs /tools/lib/libm.a math.o

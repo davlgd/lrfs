@@ -1,0 +1,169 @@
+# Builds tcc, with the part of our library that it needs: run /src/05-libc/build
+#
+# Needs /src, /dist, /build, and in /tools/bin the tools of 04-c. Gives /tools/bin/tcc,
+# /tools/include and /tools/lib. 06-tools/libc has the rest of the library.
+
+/tools/bin/unpack -s /dist/tcc.tar /build/tcc
+
+# Mistakes in tcc. In a static program, a function reached through the table of
+# addresses (GOT) must have its real address there: nobody fills it in later.
+/tools/bin/replace /build/tcc/tccelf.c "	tidy_section_headers(s1, sec_order);" \
+  "if (s1->static_link) fill_got(s1); tidy_section_headers(s1, sec_order);"
+/tools/bin/replace /build/tcc/tccelf.c \
+  "ELFW(ST_BIND)(sym->st_info) == STB_LOCAL)) {" \
+  "s1->static_link || ELFW(ST_BIND)(sym->st_info) == STB_LOCAL)) {"
+# Two long doubles made from doubles, as in atan2l(x, y): the first one was lost.
+/tools/bin/replace /build/tcc/x86_64-gen.c "int ft, bt, tbt;" \
+  "int ft, bt, tbt; if ((t & VT_BTYPE) == VT_LDOUBLE) save_reg(TREG_ST0);"
+
+# Parameters smaller than an int were read as an int: 255 became -1 in old functions, whose
+# callers do not convert. In these functions a float comes as a double: it is converted at the
+# start, in its place (fldl, then fstps).
+/tools/bin/replace /build/tcc/x86_64-gen.c "VT_LOCAL | VT_LVAL, param_addr);" \
+  "VT_LOCAL | lvalue_type(type->t), param_addr);
+        if (func_type->ref->f.func_type == FUNC_OLD && (type->t & VT_BTYPE) == VT_FLOAT) {
+            o(0xdd); gen_modrm(0, VT_LOCAL, NULL, param_addr);
+            o(0xd9); gen_modrm(3, VT_LOCAL, NULL, param_addr);
+        }"
+# When the last argument of a call was a || b or a && b, what puts the other arguments on the
+# stack was placed on only one of the two paths.
+/tools/bin/replace /build/tcc/x86_64-gen.c \
+  "if (vtop >= vstack && (vtop->r & VT_VALMASK) == VT_CMP)" \
+  "if (vtop >= vstack && ((vtop->r & VT_VALMASK) == VT_CMP ||
+                           (vtop->r & (VT_VALMASK & ~1)) == VT_JMP))"
+# A long cast to unsigned kept its upper half when the result became a long or a real again.
+# mov %eax, %eax clears it.
+/tools/bin/replace /build/tcc/tccgen.c "if (sbt != (VT_INT | VT_UNSIGNED)) {" \
+  "if (sbt == (VT_INT | VT_UNSIGNED)) {
+                        int r = gv(RC_INT);
+                        o(0x89);
+                        o(0xc0 + (REG_VALUE(r) << 3) + REG_VALUE(r));
+                    } else {"
+/tools/bin/replace /build/tcc/tccgen.c "gen_cvt_itof1(dbt);" \
+  "if (sbt == (VT_INT | VT_UNSIGNED)) gen_cast_s(VT_LLONG);
+                gen_cvt_itof1(dbt);"
+# A long double became a long through a double, which has fewer bits. __fixxfdi is exact.
+/tools/bin/replace /build/tcc/tcctok.h "#if defined TCC_TARGET_I386
+     DEF" "#if defined TCC_TARGET_I386 || defined TCC_TARGET_X86_64
+     DEF"
+/tools/bin/replace /build/tcc/tccgen.c "    if (t == (VT_LLONG | VT_UNSIGNED)) {
+        /* not handled natively */" "    if (t == VT_LLONG && (vtop->type.t & VT_BTYPE) == VT_LDOUBLE) {
+        vpush_global_sym(&func_old_type, TOK___fixxfdi);
+        vrott(2);
+        gfunc_call(1);
+        vpushi(0);
+        vtop->r = REG_IRET;
+    } else if (t == (VT_LLONG | VT_UNSIGNED)) {
+        /* not handled natively */"
+# (int)-3.5 gave 3: a negative constant was converted as an unsigned number.
+/tools/bin/replace /build/tcc/tccgen.c "if(sf)" \
+  "if (sf && vtop->c.ld < 0)
+                    vtop->c.i = -(uint64_t)-vtop->c.ld;
+                else if (sf)"
+# A structure of two reals after one real in the arguments: the copy of its first register
+# to its place destroyed the second one.
+/tools/bin/replace /build/tcc/x86_64-gen.c "o(0xc0 + (sse_reg << 3));
+                    /* movaps %xmm1, %xmmN */
+                    o(0x280f);
+                    o(0xc1 + ((sse_reg+1) << 3));" "o(0xc1 + ((sse_reg+1) << 3));
+                    o(0x280f);
+                    o(0xc0 + (sse_reg << 3));"
+# 1 ? a : b with structures, when the condition is a constant: the address of the chosen one
+# was used as its content.
+/tools/bin/replace /build/tcc/tccgen.c "islv &= c < 0;" "islv &= c < 0;
+            if (c >= 0 && (type.t & VT_BTYPE) == VT_STRUCT) {
+                if (c == 1)
+                    *vtop = sv;
+                return;
+            }"
+# A real could not be stored in a bit-field: refused with a message.
+/tools/bin/replace /build/tcc/tccgen.c "/* bitfield store handling */" \
+  "if (is_float(vtop->type.t) && (ft & VT_BTYPE) != VT_BOOL)
+            gen_cast_s(ft & (VT_BTYPE | VT_UNSIGNED));"
+# A function compiled by gcc leaves anything above a result smaller than an int.
+/tools/bin/replace /build/tcc/tccgen.c "/* handle packed struct return */" \
+  "if ((s->type.t & VT_BTYPE) == VT_BYTE || (s->type.t & VT_BTYPE) == VT_SHORT ||
+                (s->type.t & VT_BTYPE) == VT_BOOL) {
+                vtop->type.t = VT_INT;
+                gen_cast_s((s->type.t & VT_BTYPE) == VT_BOOL ? VT_BYTE | VT_UNSIGNED
+                           : s->type.t & (VT_BTYPE | VT_UNSIGNED));
+                vtop->type = s->type;
+            }"
+# The conversion of a real to an unsigned long said that %rdx held half of the result: a
+# later value could then take that register while it was in use.
+/tools/bin/replace /build/tcc/tccgen.c "        vtop->r = REG_IRET;
+        vtop->r2 = REG_LRET;
+    } else" "        vtop->r = REG_IRET;
+    } else"
+# !(x < y) was x >= y: false instead of true when one of them is not a number.
+/tools/bin/replace /build/tcc/tccgen.c \
+  "} else if ((vtop->r & VT_VALMASK) == VT_CMP)" \
+  "} else if ((vtop->r & VT_VALMASK) == VT_CMP && !(vtop->c.i & 0x100))"
+# In (c = 300) ? 1 : 2, with a char c, the test was done on 300: the cut to the size of c was
+# noted for later, then forgotten when the value was put in a register.
+/tools/bin/replace /build/tcc/tccgen.c "/* move register 's' (of type 't') to 'r'" \
+  "static void force_charshort_cast(int t);
+/* move register 's' (of type 't') to 'r'"
+/tools/bin/replace /build/tcc/tccgen.c "    /* NOTE: get_reg can modify vstack[] */" \
+  "    if (vtop->r & VT_MUSTCAST) {
+        int t = vtop->type.t;
+        vtop->r &= ~VT_MUSTCAST;
+        force_charshort_cast(t);
+        vtop->type.t = t;
+    }"
+# A structure of 12 bytes, returned in two registers, was written as 16 bytes: over the
+# variable next to it.
+/tools/bin/replace /build/tcc/tccgen.c "		if (regsize > align)
+		  align = regsize;" "		if (regsize > align)
+		  align = regsize;
+                size = (size + regsize - 1) & -regsize;"
+# The flags of .section were ignored: .init and .fini were not executable, and a recent
+# linker can put them in a page of their own.
+/tools/bin/replace /build/tcc/tccasm.c "int old_nb_section = s1->nb_sections;
+
+	    tok1 = tok;" "int old_nb_section = s1->nb_sections, flags = 0;
+
+	    tok1 = tok;"
+/tools/bin/replace /build/tcc/tccasm.c "                next();
+                if (tok == ',') {
+                    next();
+                    if (tok == '@'" "                if (strchr(tokc.str.data, 'x')) flags |= SHF_EXECINSTR;
+                if (strchr(tokc.str.data, 'w')) flags |= SHF_WRITE;
+                next();
+                if (tok == ',') {
+                    next();
+                    if (tok == '@'"
+/tools/bin/replace /build/tcc/tccasm.c "cur_text_section->sh_addralign = 1;" \
+  "cur_text_section->sh_addralign = 1, cur_text_section->sh_flags |= flags;"
+# It removes the output file before writing it: not a good idea for /dev/null.
+/tools/bin/replace /build/tcc/tccelf.c "unlink(filename);" \
+  'if (strcmp(filename, "/dev/null")) unlink(filename);'
+
+/tools/bin/run /src/05-libc/corrections
+
+# Not a mistake, but a choice: programs are static even without -static.
+/tools/bin/replace /build/tcc/libtcc.c "s->nocommon = 1;" \
+  "s->nocommon = 1; s->static_link = 1;"
+
+/tools/bin/copy /src/05-libc/include /tools/include
+/tools/bin/copy /build/tcc/include /tools/lib/tcc/include
+/tools/bin/copy /src/05-libc /build/libc
+/tools/bin/copy /build/tcc/lib/libtcc1.c /build/libc/libtcc1.c
+/tools/bin/copy /build/tcc/lib/va_list.c /build/libc/va_list.c
+/tools/bin/copy /build/tcc/lib/alloca86_64.S /build/libc/alloca86_64.S
+
+# A first tcc, by our compiler.
+cd /build/libc
+/tools/bin/c -o /tools/bin/tcc -I /src/04-c/include -I include -I tcc -D ONE_SOURCE=1 \
+  ../tcc/tcc.c arch-c.c clock.c ctype.c dirent.c errno.c exec.c exit.c \
+  files.c float.c fpclassify.c fprintf.c getcwd.c getenv.c ldexp.c malloc.c multibyte.c \
+  printf.c process.c qsort.c scanf.c signal.c start.c stdio.c stdio-more.c strcase.c \
+  strerror.c string.c strtod.c strtol.c termios.c time.c
+
+# It compiles the library, then itself. The result does the same again: tcc-3 must
+# be the same as tcc-2. 06-tools/with-shell compares them, once there is cmp.
+/tools/bin/run library
+/tools/bin/tcc -o /build/tcc-2 -I tcc -D ONE_SOURCE=1 ../tcc/tcc.c
+/tools/bin/copy /build/tcc-2 /tools/bin/tcc
+/tools/bin/run library
+/tools/bin/tcc -o /build/tcc-3 -I tcc -D ONE_SOURCE=1 ../tcc/tcc.c

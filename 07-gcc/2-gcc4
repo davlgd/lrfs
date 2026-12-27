@@ -1,0 +1,42 @@
+# GCC 4.7.4, the last one written in C, by tcc. It also compiles C++.
+cd /build
+rm -rf gcc4-source gcc4
+mkdir gcc4-source
+tar xf /dist/gcc4.tar -C gcc4-source --strip-components=1 --exclude='gcc-*/gcc/testsuite/*' \
+  --exclude='gcc-*/libjava/*' --exclude='gcc-*/libgo/*' --exclude='gcc-*/gcc/ada/*'
+# gcc would make its own corrected copies of the headers of the system: ours need nothing.
+echo "exit 0" > gcc4-source/fixincludes/fixinc.in
+mkdir gcc4
+cd gcc4
+# initfini-array: how programs call functions before main. The test needs gcc, not tcc.
+CC="tcc -w" CXX=no CFLAGS=-O2 ../gcc4-source/configure --prefix=/tools \
+  --build=x86_64-pc-linux-gnu --with-native-system-header-dir=/tools/include \
+  --with-local-prefix=/tools --with-gmp=/tools --enable-languages=c,c++ --disable-bootstrap \
+  --disable-shared --disable-threads --disable-multilib --disable-nls --disable-lto \
+  --disable-plugin --disable-decimal-float --disable-libgomp --disable-libssp \
+  --disable-libmudflap --disable-libquadmath --disable-libitm --disable-libstdcxx-pch \
+  --enable-initfini-array
+# inhibit_libc: our library has no dl_iterate_phdr, that libgcc uses for C++ exceptions.
+make -j$JOBS all-gcc all-target-libgcc MAKEINFO=true CFLAGS_FOR_TARGET=-O2 \
+  INHIBIT_LIBC_CFLAGS=-Dinhibit_libc
+make install-gcc install-target-libgcc MAKEINFO=true
+
+# Our library again, now compiled by gcc: faster, and without the functions of tcc's own
+# library, which gcc has in libgcc.
+rm -rf /build/libc
+cp -r /src/05-libc /build/libc
+cp -r /src/06-tools/libc/. /build/libc
+cd /build/libc
+rm arch-c.c
+gcc -O2 -fno-builtin -c *.c *.S
+cp crt1.o crti.o crtn.o /tools/lib/
+rm crt1.o crti.o crtn.o /tools/lib/libc.a /tools/lib/libm.a
+ar rcsD /tools/lib/libc.a *.o
+ar rcsD /tools/lib/libm.a math.o
+
+# The C++ library, for GCC 5.5.
+cd /build/gcc4
+make -j$JOBS all-target-libstdc++-v3 MAKEINFO=true CFLAGS_FOR_TARGET=-O2 \
+  CXXFLAGS_FOR_TARGET=-O2 LDFLAGS_FOR_TARGET=-B/tools/lib/
+make install-target-libstdc++-v3 MAKEINFO=true
+rm -r /build/libc /build/gcc4 /build/gcc4-source

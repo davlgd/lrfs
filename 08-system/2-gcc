@@ -1,0 +1,40 @@
+# GCC for $TARGET, by GCC 5.5, in /tools. There is no C library for $TARGET yet: only the
+# compilers and the parts of libgcc that glibc needs are made here.
+cd /build
+rm -rf cross
+mkdir cross
+cd cross
+mkdir -p /system/$TARGET/usr/include
+# The programs are all in /usr/bin, and the libraries in /usr/lib64: the other names are links.
+(
+  cd /system/$TARGET
+  mkdir -p usr/bin usr/lib usr/lib64
+  for link in bin:usr/bin sbin:usr/bin lib:usr/lib lib64:usr/lib64 usr/sbin:bin; do
+    [ -e "${link%:*}" ] || ln -s "${link#*:}" "${link%:*}"
+  done
+)
+[ -e /system/$TARGET/usr/include/limits.h ] || : > /system/$TARGET/usr/include/limits.h
+version=$(cat ../gcc-source/gcc/BASE-VER)
+# When part 5 has already run: GCC 5.5 would take its libraries for those of this machine.
+rm -rf "/tools/${TARGET:?}/lib64" "/tools/${TARGET:?}/include" "/tools/lib/gcc/${TARGET:?}/$version"
+
+unset CC_FOR_BUILD CXX_FOR_BUILD AR_FOR_BUILD RANLIB_FOR_BUILD         # here, it is GCC 5.5
+# Answers for configure, as in step 7. libcody can speak through a network, which our library
+# does not know. And the C++ library of GCC 5.5 must show all that it takes from C99.
+export ac_cv_func_strncmp_works=yes lt_cv_sys_max_cmd_len=1000000
+CC=gcc CXX=g++ CXXFLAGS="-O2 -DCODY_NETWORKING=0 -D_GLIBCXX_USE_C99=1" \
+  ../gcc-source/configure --prefix=/tools --build=$BUILD --target=$TARGET \
+  --with-sysroot=/system/$TARGET $GCC_OPTIONS --with-glibc-version=$(cat ../glibc-version) \
+  --disable-analyzer --disable-c++-tools
+make -j$JOBS all-gcc MAKEINFO=true
+make install-gcc MAKEINFO=true
+
+make configure-target-libgcc
+make -C $TARGET/libgcc -j$JOBS INHIBIT_LIBC_CFLAGS=-Dinhibit_libc CFLAGS_FOR_TARGET=-O2 \
+  libgcc.a crtbegin.o crtbeginS.o crtbeginT.o crtend.o crtendS.o
+gcc=/tools/lib/gcc/$TARGET/$version
+cp $TARGET/libgcc/libgcc.a $TARGET/libgcc/crt*.o $gcc/
+# Empty, only for the links of glibc, which use nothing of them.
+$TARGET-ar rc $gcc/libgcc_eh.a
+$TARGET-ar rc $gcc/libatomic_asneeded.a
+$TARGET-strip -g $gcc/*.o $gcc/libgcc.a

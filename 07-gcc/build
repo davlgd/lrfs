@@ -1,0 +1,26 @@
+#!/bin/sh
+# Step 7: GCC 4.7.4 then 5.5, for C and C++, in /tools: static programs, with our library.
+# Runs in the sandbox (/src, /dist, /tools, /build), 5 to 10 minutes with JOBS=4.
+# Each part is a plain list of commands, and can be started again alone when it has failed.
+set -eu
+umask 022
+ulimit -n 1024                         # for gawk, as in step 6
+export JOBS=${JOBS:-4}
+export LC_ALL=C TZ=UTC0 SOURCE_DATE_EPOCH=0 HOME=/build
+export SHELL=/tools/bin/sh CONFIG_SHELL=/tools/bin/sh PATH=/tools/bin
+# Answers for configure: the first test needs /dev/zero, which the sandbox does not always
+# have. The second one needs getconf, else libtool cuts long commands into many small ones.
+export ac_cv_func_strncmp_works=yes lt_cv_sys_max_cmd_len=1000000
+# What the C++ library would look for in /dev.
+export glibcxx_cv_random_tr1=yes
+
+for part in ${*:-1-libraries 2-gcc4 3-gcc5}; do
+  echo "07-gcc/$part"
+  start=$(date +%s)
+  sh -eux "/src/07-gcc/$part" > "/build/$part.log" 2>&1 || {
+    tail -n 30 "/build/$part.log"
+    echo "07-gcc/$part failed, see /build/$part.log"
+    exit 1
+  }
+  echo "07-gcc/$part done in $(($(date +%s) - start)) s"
+done

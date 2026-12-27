@@ -1,0 +1,9 @@
+# Step 6: from tcc to all the tools that build GCC. run /src/06-tools/build
+#
+# Needs a root with only /src, /dist, /build, /dev/null, and what steps 4 and 5 made: /tools,
+# and /build/libc. Gives a full /tools, and /bin/sh. The first two parts are made by run.
+# Then there is a shell, for all the others.
+
+/tools/bin/run /src/06-tools/libc/build
+/tools/bin/run /src/06-tools/busybox/build
+/tools/bin/sh /src/06-tools/with-shell

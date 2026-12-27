@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      long:
+        description: Also test the final system, for 1 to 2 hours
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build from the seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --target cc --output out .
+      - run: docker build --progress plain --output system .
+      - run: tests/list.sh system > out/system.list
+      - run: grep -q '  system.list$' SHA256SUMS
+      - run: cd out && sha256sum -c ../SHA256SUMS
+      - if: failure()
+        run: cat out/system.list
+
+  test:
+    name: Test the first steps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t lrfs-tests tests
+      - run: docker run --rm --network none -v "$PWD":/lrfs:ro lrfs-tests /lrfs/tests/run.sh
+      - run: docker run --rm -v "$PWD":/lrfs:ro lrfs-tests /lrfs/tests/all.sh /work first
+
+  long:
+    name: Test the final system
+    if: inputs.long
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t lrfs-tests tests
+      # --privileged: the tests of glibc need /proc
+      - run: docker run --rm --privileged -v "$PWD":/lrfs:ro lrfs-tests /lrfs/tests/all.sh /work last

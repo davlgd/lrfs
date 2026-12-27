@@ -1,0 +1,9 @@
+# Builds the tools of this step: run /src/04-c/build
+#
+# Needs /src, and in /tools/bin: cc, from step 3, and run, made by
+#   /tools/bin/cc /tools/bin/run /src/04-c/run.c
+
+/tools/bin/cc /tools/bin/c /src/04-c/c.c
+/tools/bin/c -o /tools/bin/unpack -I /src/05-libc/include /src/04-c/unpack.c /src/05-libc/arch-c.c
+/tools/bin/c -o /tools/bin/copy -I /src/05-libc/include /src/04-c/copy.c /src/05-libc/arch-c.c
+/tools/bin/c -o /tools/bin/replace -I /src/05-libc/include /src/04-c/replace.c /src/05-libc/arch-c.c

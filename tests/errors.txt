@@ -1,0 +1,110 @@
+bad number|long main(long n, char **v) { return 0755; }
+bad number|long main(long n, char **v) { return 0x; }
+bad number|long main(long n, char **v) { return 0X1F; }
+bad number|long main(long n, char **v) { return 12ab; }
+bad number|long main(long n, char **v) { return 0xfg; }
+bad number|long main(long n, char **v) { return 1_0; }
+missing quote|long main(long n, char **v) { return 'ab'; }
+missing quote|char *s; long main(long n, char **v) { s = "abc
+unknown escape|long main(long n, char **v) { return '\q'; }
+unknown escape|long main(long n, char **v) { return '\0'; }
+unknown escape|char *s; long main(long n, char **v) { s = "\033"; }
+unexpected word|long main(long n, char **v) { return 1 }
+unexpected word|long main(long n, char **v) { return 0;
+unexpected word|long main(long n, char **v) { return (1; }
+unexpected word|long main(long n, char **v) { return 0; } /* text */
+unexpected word|long main(long n, char **v) { return n /*v; }
+unexpected word|long main(long n, char **v) { return 1.5; }
+unexpected word|long main(long n, char **v) { return "a" "b"[0]; }
+unexpected word|long x = 3;
+unexpected word|main(long n, char **v) { return 0; }
+unexpected word|long f(void) { }
+unexpected word|long f(void x, ...) { }
+unexpected word|long f(long a b) { }
+unexpected word|long f(long a,) { }
+unexpected word|long f(long) { }
+unexpected word|long f(a) long a; { }
+unexpected word|@
+unexpected word|long main(long n, char **v) { long 3; }
+unexpected word|long main(long n, char **v) { long long x; }
+unexpected word|long main(long n, char **v) { long x, y; }
+unexpected word|long main(long n, char **v) { long x[3]; }
+unexpected word|long main(long n, char **v) { char *x[3]; }
+unexpected word|long main(long n, char **v) { long x + 1; }
+unexpected word|long x, y;
+unexpected word|long a[2][2];
+unexpected word|long a[2 + 1];
+unexpected word|long a[-1];
+unexpected word|long a[N];
+unexpected word|enum { N = 3 }; long a[N];
+unexpected word|enum { };
+unexpected word|enum { A, };
+unexpected word|enum { 3 };
+unexpected word|enum { A = "1" };
+unexpected word|enum { A = -1 };
+unexpected word|enum { A, B = A };
+unexpected word|enum { A = 1 + 2 };
+unexpected word|long main(long n, char **v) { ; }
+unexpected word|long main(long n, char **v) { while (n); }
+unexpected word|long main(long n, char **v) { n += 2; }
+unexpected word|long main(long n, char **v) { n++; }
+unexpected word|long main(long n, char **v) { ++n; }
+unexpected word|long main(long n, char **v) { --n; }
+unexpected word|long main(long n, char **v) { return 3 - --n; }
+unexpected word|long main(long n, char **v) { return 3--n; }
+unexpected word|long main(long n, char **v) { return +n; }
+unexpected word|long main(long n, char **v) { return ~n; }
+unexpected word|long main(long n, char **v) { return &n; }
+unexpected word|long main(long n, char **v) { return n & &n; }
+unexpected word|long main(long n, char **v) { return (long)n; }
+unexpected word|long main(long n, char **v) { return (char)n; }
+unexpected word|long main(long n, char **v) { return n ? 1 : 2; }
+unexpected word|long main(long n, char **v) { return 1, 2; }
+unexpected word|long main(long n, char **v) { return n.a; }
+unexpected word|long main(long n, char **v) { return n->a; }
+unexpected word|long main(long n, char **v) { return syscall(1, 2, 3, 4,); }
+unexpected word|long main(long n, char **v) { return syscall(1, 2, 3 4); }
+unexpected word|long main(long n, char **v) { return (syscall)(1, 2, 3, 4); }
+unexpected word|long main(long n, char **v) { else n = 1; }
+unexpected word|long main(long n, char **v) { return 0; } #if 0
+unexpected word|#define A 1
+unexpected word|struct s { long a; };
+unknown name|long main(long n, char **v) { return x; }
+unknown name|long main(long n, char **v) { { long x; } return x; }
+unknown name|long main(long n, char **v) { return nn; }
+unknown name|long main(long n, char **v) { while (n) break; }
+unknown name|long main(long n, char **v) { while (n) continue; }
+unknown name|long main(long n, char **v) { return sizeof(n); }
+unknown name|long main(long n, char **v) { for (n = 1; n; n = 0) { } }
+unknown name|long f(long x) { return x; } long g() { return x; }
+already defined|long x; long x;
+already defined|long f() { } long f() { }
+already defined|long f() { } long f();
+already defined|enum { A, A };
+already defined|long x; enum { x };
+already defined|long x; long x() { }
+already defined|long f(); long f;
+already defined|long syscall(long n, long a, long b, long c) { }
+function without a body|long f(); long main(long n, char **v) { return f(); }
+function without a body|long x;
+wrong number of arguments|long f(long a) { } long main(long n, char **v) { f(); }
+wrong number of arguments|long f(long a); long f() { }
+wrong number of arguments|long main(long n, char **v) { syscall(1, 2, 3); }
+wrong number of arguments|long main() { return 0; }
+wrong number of arguments|long main(long n) { }
+wrong number of arguments|long main(long n, char **v, char **e) { }
+not a variable|long main(long n, char **v) { 1 = 2; }
+not a variable|long a[3]; long main(long n, char **v) { a = 0; }
+not a variable|enum { A }; long main(long n, char **v) { A = 0; }
+bad use of a pointer|long main(long n, char **v) { return *1; }
+bad use of a pointer|long main(long n, char **v) { return n[0]; }
+bad use of a pointer|char *a; long *b; long main(long n, char **v) { return a - b; }
+bad use of a pointer|long main(long n, char **v) { return v - v; }
+bad use of a pointer|long main(long n, char **v) { return 1 + v; }
+bad use of a pointer|long main(long n, char **v) { return v + v; }
+bad use of a pointer|void *p; long main(long n, char **v) { return *p; }
+bad use of a pointer|void *p; long main(long n, char **v) { return p[0]; }
+too big|char a[2000000000]; char b[2000000000];
+too big|long x[0x2000000000000000];
+too big|long x[0x1000000000000001];
+too big|long x[0xFFFFFFFFFFFFFFFF];

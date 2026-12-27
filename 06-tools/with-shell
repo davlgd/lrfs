@@ -1,0 +1,31 @@
+# Step 6, once there is a shell: sh /src/06-tools/with-shell [PROGRAM]...
+#
+# JOBS is the number of commands that make runs at the same time. The output of each part is
+# in /build/PROGRAM.log.
+set -eu
+umask 022
+# gawk reserves memory for every file that it could open: too much when the limit is high.
+ulimit -n 1024
+export JOBS=${JOBS:-4}
+export LC_ALL=C TZ=UTC0 HOME=/build PATH=/tools/bin
+export SHELL=/tools/bin/sh CONFIG_SHELL=/tools/bin/sh
+
+# tcc gives the same tcc again: see 05-libc/build.
+cmp /build/tcc-2 /build/tcc-3
+
+# Two names for the same processor: the programs of the new system are then not taken for programs
+# of the machine that builds, even if they could run there.
+export BUILD=x86_64-build-linux-gnu TARGET=x86_64-pc-linux-gnu
+export CC="tcc -w" CFLAGS=
+# This test of gnulib does not give the same answer everywhere.
+export gl_cv_func_getcwd_path_max=yes
+
+# m4 is for bison, bison is for glibc, and gawk is for GCC and glibc.
+for program in ${*:-make binutils m4 bison gawk}; do
+  echo "06-tools/$program"
+  sh -eux /src/06-tools/$program/build > /build/$program.log 2>&1 || {
+    tail -n 30 /build/$program.log
+    echo "06-tools/$program failed, see /build/$program.log"
+    exit 1
+  }
+done

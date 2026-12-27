@@ -1,0 +1,6 @@
+# Read by the login shells.
+export PATH=/usr/local/bin:/usr/bin LANG=${LANG:-C.UTF-8}
+for file in /etc/profile.d/*.sh; do
+  [ ! -r "$file" ] || . "$file"
+done
+unset file

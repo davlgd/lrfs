@@ -1,0 +1,17 @@
+# binutils for the new system.
+cd /build
+rm -rf binutils
+mkdir binutils
+cd binutils
+../binutils-source/configure --prefix=/usr --libdir=/usr/lib64 --build=$BUILD --host=$TARGET \
+  --target=$TARGET --enable-deterministic-archives --disable-install-libbfd --disable-shared \
+  --disable-nls --disable-multilib --disable-werror --disable-gdb --disable-gdbserver \
+  --disable-sim --disable-gprofng --disable-plugins
+# "tooldir": no directory of its own, such as /usr/x86_64-pc-linux-gnu.
+make -j$JOBS MAKEINFO=true tooldir=/usr
+make install MAKEINFO=true tooldir=/usr DESTDIR=/system/$TARGET
+# Without perl, the manuals were replaced by empty files. Three are for programs of Windows.
+man=/system/${TARGET:?}/usr/share/man/man1
+cp ../binutils-source/binutils/doc/*.1 ../binutils-source/gas/doc/as.1 $man/
+rm "$man/dlltool.1" "$man/windmc.1" "$man/windres.1"
+rm -r /build/binutils /build/binutils-source

@@ -1,0 +1,9 @@
+# m4
+unpack -s /dist/m4.tar /build/m4
+cd /build/m4
+# There are no headers of Linux here. This one is only for a faster way to do something.
+replace lib/stackvma.c "# include <linux/fs.h>" ""
+./configure --build=$BUILD
+make -j$JOBS SUBDIRS="lib src"
+cp src/m4 /tools/bin
+rm -r /build/m4

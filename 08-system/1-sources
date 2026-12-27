@@ -1,0 +1,52 @@
+# The sources that several parts use.
+cd /build
+extract() {                            # NAME OPTION...: the names lose their first directory
+  name=$1
+  shift
+  rm -rf "/build/$name-source"
+  mkdir "/build/$name-source"
+  tar xf "/dist/$name.tar" -C "/build/$name-source" --strip-components=1 "$@"
+}
+extract binutils
+extract glibc
+# tar only takes exact names, unlike those to exclude: they start with the first one, linux-VERSION/.
+top=$(tar tf /dist/linux.tar | head -n 1)
+extract linux "${top}Makefile" "${top}include/uapi" "${top}arch/x86" "${top}scripts" \
+  "${top}COPYING" "${top}LICENSES"
+# Without the tests and the libraries of other languages, which are large.
+extract gcc --exclude='gcc-*/gcc/testsuite/g*' --exclude='gcc-*/libstdc++-v3/testsuite/[0-9]*' \
+  --exclude='gcc-*/libgo' --exclude='gcc-*/libphobos' --exclude='gcc-*/libgrust' \
+  --exclude='gcc-*/gcc/ada'
+
+# What GCC needs to know of glibc: such as 2.44.
+sed -n 's/^#define VERSION "\(.*\)"$/\1/p' glibc-source/version.h > glibc-version
+[ -s glibc-version ]
+
+# glibc looks for the place of each U in a word with "grep -ob". BusyBox has no -b, and the
+# script would go on without the answer.
+sed -i "s/grep -ob U/awk '{ while (p = index(\$0, \"U\")) { print n + p - 1 \":U\"; n += p; \$0 = substr(\$0, p + 1) } }'/" \
+  glibc-source/sysdeps/unix/make-syscalls.sh
+grep -q 'print n + p - 1' glibc-source/sysdeps/unix/make-syscalls.sh
+
+cd gcc-source
+for name in gmp mpfr mpc; do
+  mkdir $name
+  tar xf /dist/$name.tar -C $name --strip-components=1
+done
+# This file comes ready for a system with complex.h. configure makes the right one.
+rm mpc/src/mpc-impl.h
+# As for GCC 5.5: no copies of the headers of the system, with corrections that they do not need.
+echo 'exit 0' > fixincludes/fixinc.in
+
+# The texts of the licenses of all that the system takes from these sources.
+licenses() (                           # NAME FILE...
+  cd "/build/$1-source"
+  name=$1
+  shift
+  sh /src/licenses.sh "/system/$TARGET/usr/share/licenses/$name" $*
+)
+licenses binutils "COPYING*" zlib/LICENSE
+licenses glibc "COPYING*" LICENSES
+licenses linux COPYING LICENSES
+licenses gcc "COPYING*" zlib/LICENSE libcody/LICENSE libstdc++-v3/include/pstl/LICENSE.txt \
+  "gmp/COPYING*" "mpfr/COPYING*" "mpc/COPYING*"

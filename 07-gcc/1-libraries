@@ -1,0 +1,19 @@
+# gmp, mpfr and mpc, for the computations of GCC 4.7.4, by tcc. They stay static, in /tools.
+export CC="tcc -w" CFLAGS=-O2
+rm -rf /build/libraries
+mkdir /build/libraries
+cd /build/libraries
+
+library() {                            # NAME OPTION...
+  mkdir "/build/libraries/$1"
+  cd "/build/libraries/$1"
+  tar xf "/dist/$1.tar" --strip-components=1
+  shift
+  ./configure --prefix=/tools --build=x86_64-pc-linux-gnu --disable-shared "$@"
+  make -j$JOBS MAKEINFO=true
+  make install MAKEINFO=true
+}
+library gmp --host=none-pc-linux-gnu --disable-assembly
+library mpfr --with-gmp=/tools
+library mpc --with-gmp=/tools --with-mpfr=/tools
+rm -r /build/libraries

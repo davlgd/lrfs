@@ -1,0 +1,47 @@
+# BusyBox, the shell and the usual small commands: run /src/06-tools/busybox/build
+#
+# There is no shell yet: these commands do what its configuration and its Makefile would do.
+
+/tools/bin/unpack -s /dist/busybox.tar /build/busybox
+cd /build/busybox
+# Our library does not have the functions of this kind that BusyBox expects.
+/tools/bin/replace include/platform.h "#define HAVE_UNLOCKED_LINE_OPS 1" ""
+
+# Which commands and options: the ones of the files listed in "sources", with their usual
+# values, except these.
+/tools/bin/tcc -o /build/prepare /src/06-tools/busybox/prepare.c
+/build/prepare /src/06-tools/busybox/sources SH_IS_ASH=y FEATURE_BUFFERS_GO_ON_STACK=y \
+  SHOW_USAGE=n FEATURE_VERBOSE_USAGE=n FEATURE_COMPRESS_USAGE=n FEATURE_IPV6=n \
+  USE_BB_PWD_GRP=n FEATURE_SYNC_FANCY=n FEATURE_UTMP=n FEATURE_WTMP=n FEATURE_SUID=n \
+  FEATURE_SUID_CONFIG=n FEATURE_SUID_CONFIG_QUIET=n FEATURE_EDITING=n \
+  FEATURE_USE_SENDFILE=n FEATURE_CP_REFLINK=n FEATURE_SYSLOG_INFO=n SHA1_HWACCEL=n \
+  SHA256_HWACCEL=n 'BUSYBOX_EXEC_PATH="/tools/bin/busybox"'
+/tools/bin/tcc -o /build/applet_tables applets/applet_tables.c
+/build/applet_tables include/applet_tables.h include/NUM_APPLETS.h
+
+# Regular expressions, which our library does not have: the ones of gawk.
+/tools/bin/unpack -s /dist/gawk.tar /build/gawk
+/tools/bin/copy /build/gawk/support/regex.h include/regex.h
+/tools/bin/copy /build/gawk/gettext.h /build/gawk/support/gettext.h
+/tools/bin/tcc -w -c -D _GNU_SOURCE -D GAWK -D __STDC_NO_VLA__ \
+  -I /src/06-tools/busybox/include -I /build/gawk/support \
+  /build/gawk/support/regex.c /build/gawk/support/localeinfo.c \
+  /build/gawk/support/malloc/dynarray_emplace_enlarge.c \
+  /build/gawk/support/malloc/dynarray_finalize.c \
+  /build/gawk/support/malloc/dynarray_resize.c
+
+# __attribute__: the headers of BusyBox would remove it for other compilers than gcc.
+/tools/bin/tcc -w -funsigned-char -o /tools/bin/busybox -include include/autoconf.h \
+  -I include -I libbb -I /src/06-tools/busybox/include -D _GNU_SOURCE -D NDEBUG \
+  '-Dstrptime(...)=0' -D __attribute__=__attribute__ -D __STDC_NO_VLA__ \
+  '-DBB_VER=""' -D BB_EXTRA_VERSION= @/src/06-tools/busybox/sources \
+  regex.o localeinfo.o dynarray_emplace_enlarge.o dynarray_finalize.o dynarray_resize.o
+
+/tools/bin/busybox --install -s /tools/bin
+# It goes on when it cannot make a link.
+/tools/bin/sh -euc 'for name in $(/tools/bin/busybox --list); do
+  [ "$(/tools/bin/readlink "/tools/bin/$name")" = /tools/bin/busybox ]
+done'
+/tools/bin/mkdir -p /bin /tmp
+/tools/bin/ln -sf /tools/bin/sh /bin/sh
+/tools/bin/rm -r /build/busybox /build/gawk

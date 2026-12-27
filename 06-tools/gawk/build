@@ -1,0 +1,10 @@
+# gawk: with the awk of BusyBox, GCC 4.7 would get a wrong list of options.
+unpack -s /dist/gawk.tar /build/gawk
+cd /build/gawk
+# Our library can only connect to a program of the same machine: no network.
+export ac_cv_func_connect=no
+./configure --build=$BUILD --prefix=/tools --disable-pma
+make -j$JOBS
+cp gawk /tools/bin
+ln -sf gawk /tools/bin/awk
+rm -r /build/gawk

@@ -1,0 +1,57 @@
+#!/bin/sh
+# Step 9: what the new system lacks to build other programs. Eight GNU programs, compiled by this
+# system itself, then the directories and the files of /etc. All of it is written to /system.
+# Runs in the new system, 3 to 8 minutes with JOBS=4. /tools only has BusyBox and make, in place
+# of the programs that do not exist yet: once they do, the same commands work without /tools.
+set -eu
+umask 022
+ulimit -n 1024                         # sort and split are not the same with another limit
+export JOBS=${JOBS:-4} LC_ALL=C TZ=UTC0 SOURCE_DATE_EPOCH=0 HOME=/build CFLAGS=-O2
+export PATH=/usr/bin:/tools/bin
+export FORCE_UNSAFE_CONFIGURE=1         # coreutils and tar do not want to be configured by root
+export ac_cv_path_PR_PROGRAM=/usr/bin/pr        # for diff --paginate: it comes with coreutils
+# These answers would depend on the Linux that runs the build. "no" is right for all its versions.
+export gl_cv_func_fstatat_null_file=no gl_cv_func_fchmodat_works=no
+if [ -e /tools ]; then
+  for name in $(/tools/bin/busybox --list); do
+    [ -e "/tools/bin/$name" ] || /tools/bin/busybox ln -s busybox "/tools/bin/$name"
+  done
+fi
+mkdir -p /build /system /tmp
+
+program() {                            # NAME OPTION...
+  name=$1
+  shift
+  rm -rf "/build/$name"
+  mkdir "/build/$name"
+  cd "/build/$name"
+  tar xf "/dist/$name.tar" --strip-components=1
+  ./configure --prefix=/usr --libdir=/usr/lib64 --disable-nls "$@"
+  make -j$JOBS
+  make install DESTDIR=/system
+  sh /src/licenses.sh "/system/usr/share/licenses/$name"
+  rm -r "/build/$name"
+}
+
+part() {                               # NAME COMMAND...
+  log=/build/$1.log start=$(date +%s) name=$1
+  shift
+  (set -x; "$@") > "$log" 2>&1 &
+  wait $! || { tail -n 30 "$log"; echo "09-base/$name failed, see $log"; exit 1; }
+  echo "09-base/$name done in $(($(date +%s) - start)) s"
+}
+
+# They do not need each other, and spend most of their time in configure: all at the same time.
+part coreutils program coreutils --enable-install-program=hostname,kill &
+part sed program sed &
+part grep program grep &
+part gawk program gawk --disable-pma --sysconfdir=/etc &
+part tar program tar &
+# Without these answers, zgrep would look for the grep of /tools, and there would be no zless.
+part gzip program gzip GREP=grep LESS=less &
+part make program make &
+part diffutils program diffutils &
+failed=0
+for job in $(jobs -p); do wait $job || failed=1; done
+[ $failed = 0 ]
+part files sh -eux /src/09-base/files

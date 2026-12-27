@@ -1,0 +1,431 @@
+# More mistakes of tcc 0.9.27, for 05-libc/build: run /src/05-libc/corrections
+#
+# Most of them gave a wrong program without any message. The programs of tests/tcc show them.
+
+# The values of the cases of a switch must take the type of its value: "case ~0" is 0xffffffff
+# for an unsigned int. They were sorted and searched as signed numbers: with an unsigned long, a
+# range that goes over 2^63 was never found. To sort them, 2^63 is added, then taken away.
+/tools/bin/replace /build/tcc/tccgen.c "        /* case lookup */
+        gsym(b);
+        qsort(sw.p, sw.n, sizeof(void*), case_cmp);" "        /* case lookup */
+        gsym(b);
+        for (b = 0; b < sw.n; b++) {
+            struct case_t *p = sw.p[b];
+            c = switchval.type.t & (VT_BTYPE | VT_UNSIGNED);
+            if (c == (VT_LLONG | VT_UNSIGNED))
+                p->v1 ^= (uint64_t)1 << 63, p->v2 ^= (uint64_t)1 << 63;
+            else if (c == (VT_INT | VT_UNSIGNED))
+                p->v1 = (uint32_t)p->v1, p->v2 = (uint32_t)p->v2;
+            else if (c != VT_LLONG)
+                p->v1 = (int)p->v1, p->v2 = (int)p->v2;
+        }
+        qsort(sw.p, sw.n, sizeof(void*), case_cmp);"
+/tools/bin/replace /build/tcc/tccgen.c "        /* Our switch table sorting is signed, so the compared
+           value needs to be as well when it's 64bit.  */
+        if ((switchval.type.t & VT_BTYPE) == VT_LLONG)
+            switchval.type.t &= ~VT_UNSIGNED;" "        for (b = 0; b < sw.n; b++)
+            if ((switchval.type.t & (VT_BTYPE | VT_UNSIGNED)) == (VT_LLONG | VT_UNSIGNED))
+                sw.p[b]->v1 ^= (uint64_t)1 << 63, sw.p[b]->v2 ^= (uint64_t)1 << 63;"
+
+# Structures on the stack with some first values: "struct s v = {0};". What has no value must be 0,
+# but two things kept what was on the stack: the other bits of the bytes of a bit-field, and, with
+# an anonymous structure inside, the wrong place was cleared: its members count their place from the
+# start of the outer structure. member_base finds where such a structure starts (0 for the others).
+/tools/bin/replace /build/tcc/tccgen.c "/* t is the array or struct type. c is the array or struct" \
+"static int member_base(CType *type)
+{
+    Sym *f;
+
+    while ((type->t & VT_BTYPE) == VT_STRUCT && (f = type->ref->next) != NULL) {
+        if ((f->type.t & VT_BTYPE) != VT_STRUCT || (f->v & ~SYM_FIELD) < SYM_FIRST_ANOM)
+            return f->c;
+        type = &f->type;
+    }
+    return 0;
+}
+
+/* t is the array or struct type. c is the array or struct"
+/tools/bin/replace /build/tcc/tccgen.c "    if (!size_only && c - corig > al)
+	init_putz(sec, corig + al, c - corig - al);
+    decl_initializer(type, sec, c, 0, size_only);" "    l = c + member_base(type) - corig;
+    if (type->t & VT_BITFIELD)
+        l += (BIT_POS(type->t) + BIT_SIZE(type->t) + 7) >> 3;
+    if (!size_only && l > al) {
+        init_putz(sec, corig + al, l - al);
+        al = l;
+    }
+    decl_initializer(type, sec, c, 0, size_only);"
+/tools/bin/replace /build/tcc/tccgen.c "    c += nb_elems * type_size(type, &align);
+    if (c - corig > al)" "    c += nb_elems * type_size(type, &align) + member_base(type);
+    if (type->t & VT_BITFIELD)
+        c = corig;
+    if (c - corig > al)"
+/tools/bin/replace /build/tcc/tccgen.c "          do_init_list:
+	    len = 0;" "	    len = 0;
+          do_init_list:"
+/tools/bin/replace /build/tcc/tccgen.c "        n = s->c;
+	goto do_init_list;" "        len = member_base(type);
+        n = s->c + len;
+	goto do_init_list;"
+
+# A static table where a place has two values, as in {[0 ... 9] = 1, [2] = 2}: the last one must
+# win, but they were mixed (1 | 2 = 3), and an address stayed under a later 0. The place is now
+# cleared before its new value.
+/tools/bin/replace /build/tcc/tccgen.c "/* t is the array or struct type. c is the array or struct" \
+"static void init_again(Section *sec, unsigned long c, unsigned long size)
+{
+    memset(sec->data + c, 0, size);
+    if (sec->reloc) {
+        ElfW_Rel *rel = (ElfW_Rel *)sec->reloc->data, *to = rel;
+        ElfW_Rel *end = (ElfW_Rel *)(sec->reloc->data + sec->reloc->data_offset);
+        for (; rel < end; rel++)
+            if (rel->r_offset < c || rel->r_offset >= c + size)
+                *to++ = *rel;
+        sec->reloc->data_offset = (unsigned char *)to - sec->reloc->data;
+    }
+}
+
+/* t is the array or struct type. c is the array or struct"
+/tools/bin/replace /build/tcc/tccgen.c "        init_putz(sec, corig + al, l - al);
+        al = l;
+    }" "        init_putz(sec, corig + al, l - al);
+        al = l;
+    } else if (!size_only && l < al && sec && !NODATA_WANTED && !(type->t & VT_BITFIELD))
+        init_again(sec, corig + l, nb_elems * type_size(type, &align));"
+
+# With "[0 ... 9] = f", only the first place had the address of f.
+/tools/bin/replace /build/tcc/tccgen.c "		memcpy(dst, src, elem_size);
+	    }" "		memcpy(dst, src, elem_size);
+	    }
+            for (l = 0; sec->reloc && l < sec->reloc->data_offset / sizeof(ElfW_Rel); l++) {
+                ElfW_Rel rel = ((ElfW_Rel *)sec->reloc->data)[l];
+                if (rel.r_offset >= c && rel.r_offset < c + elem_size)
+                    for (i = 1; i < nb_elems; i++)
+                        put_elf_reloca(symtab_section, sec, rel.r_offset + i * elem_size,
+                            ELFW(R_TYPE)(rel.r_info), ELFW(R_SYM)(rel.r_info), rel.r_addend);
+            }"
+
+# The same on the stack, when each place is itself an array: it was copied as a pointer, 8 bytes.
+# vstore copies all of it when it takes it for a structure.
+/tools/bin/replace /build/tcc/tccgen.c "        if (!sec) {
+	    vset(type, VT_LOCAL|VT_LVAL, c);" "        if (!sec) {
+            if (type->t & VT_ARRAY) {
+                memset(&whole, 0, sizeof whole);
+                whole.c = elem_size;
+                whole.type.t = VT_STRUCT;
+                whole.type.ref = &whole;
+                type = &whole.type;
+            }
+	    vset(type, VT_LOCAL|VT_LVAL, c);"
+/tools/bin/replace /build/tcc/tccgen.c "    Sym *s, *f;
+    int index, index_last, align, l, nb_elems, elem_size;" "    Sym *s, *f, whole;
+    int index, index_last, align, l, nb_elems, elem_size;"
+
+# The list of the addresses can move when it grows: do not keep a pointer into it.
+/tools/bin/replace /build/tcc/tccgen.c "		    rel--;
+" "		    rel = (ElfW_Rel*)ssec->reloc->data + num_relocs;
+"
+
+# A bit-field is an int in a computation only when an int can hold all its values. The unsigned ones
+# of 32 bits or more were taken as signed in <, >>, / and %.
+/tools/bin/replace /build/tcc/tccgen.c "    t2 = vtop[0].type.t;
+    bt1 = t1 & VT_BTYPE;" "    t2 = vtop[0].type.t;
+    if (BIT_SIZE(t1) > 31)
+        t1 &= ~VT_BITFIELD;
+    if (BIT_SIZE(t2) > 31)
+        t2 &= ~VT_BITFIELD;
+    bt1 = t1 & VT_BTYPE;"
+/tools/bin/replace /build/tcc/tccgen.c "            t1 = type1.t;
+            bt1 = t1 & VT_BTYPE;
+            t2 = type2.t;" "            t1 = type1.t;
+            if (BIT_SIZE(t1) > 31)
+                t1 &= ~VT_BITFIELD;
+            bt1 = t1 & VT_BTYPE;
+            t2 = type2.t;
+            if (BIT_SIZE(t2) > 31)
+                t2 &= ~VT_BITFIELD;"
+
+# va_arg of a structure of two doubles gave only the first one: they are in two registers, 16 bytes
+# apart. They are put side by side. If one register is left, the structure is on the stack.
+/tools/bin/replace /build/tcc/lib/va_list.c "        if (ap->fp_offset < 128 + 48) {
+            ap->fp_offset += 16;
+            return ap->reg_save_area + ap->fp_offset - 16;
+        }
+        size = 8;" "        if (ap->fp_offset + 2 * size <= 128 + 48) {
+            char *first = ap->reg_save_area + ap->fp_offset;
+            if (size > 8)
+                *(double *)(first + 8) = *(double *)(first + 16);
+            ap->fp_offset += 2 * size;
+            return first;
+        }"
+
+# In a function that returns a big structure, its address takes the first register: va_start did not
+# count it, and va_arg gave the arguments one place too early.
+/tools/bin/replace /build/tcc/x86_64-gen.c "        seen_reg_num = seen_sse_num = 0;
+        /* frame pointer and return address */" "        seen_sse_num = 0;
+        mode = classify_x86_64_arg(&func_type->ref->type, NULL, &size, &align, &reg_count);
+        seen_reg_num = mode == x86_64_mode_memory;
+        /* frame pointer and return address */"
+
+# A long double became an int through a double, which has fewer bits: 0.99999999999999999999L gave 1.
+/tools/bin/replace /build/tcc/tccgen.c \
+  "if (t == VT_LLONG && (vtop->type.t & VT_BTYPE) == VT_LDOUBLE) {" \
+  "if (t != (VT_LLONG | VT_UNSIGNED) && (vtop->type.t & VT_BTYPE) == VT_LDOUBLE) {"
+
+# An operation between two constants of type double was done with long doubles, then rounded: twice
+# rounded, the last bit was sometimes wrong.
+/tools/bin/replace /build/tcc/tccgen.c "        case '+': f1 += f2; break;
+        case '-': f1 -= f2; break;
+        case '*': f1 *= f2; break;" "        case '+': f1 = is_double ? (double)f1 + (double)f2 : f1 + f2; break;
+        case '-': f1 = is_double ? (double)f1 - (double)f2 : f1 - f2; break;
+        case '*': f1 = is_double ? (double)f1 * (double)f2 : f1 * f2; break;"
+/tools/bin/replace /build/tcc/tccgen.c "            f1 /= f2; 
+" "            f1 = is_double ? (double)f1 / (double)f2 : f1 / f2;
+"
+/tools/bin/replace /build/tcc/tccgen.c "    long double f1, f2;
+
+    v1 = vtop - 1;" "    long double f1, f2;
+    int is_double = (vtop->type.t & VT_BTYPE) == VT_DOUBLE;
+
+    v1 = vtop - 1;"
+
+# (_Bool)f was always 1: not for a weak symbol, whose address may be 0.
+/tools/bin/replace /build/tcc/tccgen.c "} else if (p && dbt == VT_BOOL) {" \
+  "} else if (p && dbt == VT_BOOL && !vtop->sym->a.weak) {"
+
+# main gives 0 when it ends without a return (C99).
+/tools/bin/replace /build/tcc/tccgen.c '    block(NULL, NULL, 0);
+    nocode_wanted = 0;' '    block(NULL, NULL, 0);
+    if (!nocode_wanted && !strcmp(funcname, "main")) {
+        vpushi(0);
+        gv(RC_IRET);
+        vtop--;
+    }
+    nocode_wanted = 0;'
+
+# "extern int v;" in a block, where v is already the name of a local variable: it is the global v
+# that is wanted, not the local one.
+/tools/bin/replace /build/tcc/tccgen.c "    Sym *s;
+    s = sym_find(v);
+    if (!s) {
+        /* push forward reference */
+        s = sym_push(v, type, r | VT_CONST | VT_SYM, 0);" "    Sym *s, *hidden;
+    s = sym_find(v);
+    while (s && s->sym_scope)
+        s = s->prev_tok;
+    if (!s) {
+        /* push forward reference */
+        s = sym_push(v, type, r | VT_CONST | VT_SYM, 0);"
+/tools/bin/replace /build/tcc/tccgen.c "        patch_storage(s, ad, type);
+    }
+    return s;
+}
+
+/* push a reference to global symbol v */" "        patch_storage(s, ad, type);
+        hidden = sym_find(v);
+        if (hidden != s && !(hidden->r == s->r && hidden->c && hidden->c == s->c)) {
+            if (!s->c)
+                put_extern_sym(s, NULL, 0, 0);
+            hidden = s;
+            s = sym_push(v, &hidden->type, hidden->r, hidden->c);
+            s->a = hidden->a;
+            s->asm_label = hidden->asm_label;
+        }
+    }
+    return s;
+}
+
+/* push a reference to global symbol v */"
+
+# Hexadecimal floating constants: digits after the first 64 bits pushed the first ones out, and a long
+# double was cut to the 53 bits of a double. These digits now only count for the rounding, which can
+# still be wrong by one bit for a long double.
+/tools/bin/replace /build/tcc/tccpp.c "static void bn_zero(unsigned int *bn)" \
+"/* add a digit, bit by bit; gives how many bits had no place */
+static int bn_digit(unsigned int *bn, int shift, int digit)
+{
+    int left_out = 0;
+    while (shift--)
+        if (bn[BN_SIZE - 1] >> 31)
+            bn[0] |= digit >> shift & 1, left_out++;
+        else
+            bn_lshift(bn, 1, digit >> shift & 1);
+    return left_out;
+}
+
+static void bn_zero(unsigned int *bn)"
+/tools/bin/replace /build/tcc/tccpp.c "                bn_lshift(bn, shift, t);
+            }
+            frac_bits = 0;" "                frac_bits -= bn_digit(bn, shift, t);
+            }"
+/tools/bin/replace /build/tcc/tccpp.c "            bn_zero(bn);
+            q = token_buf;" "            bn_zero(bn);
+            frac_bits = 0;
+            q = token_buf;"
+/tools/bin/replace /build/tcc/tccpp.c "                    bn_lshift(bn, shift, t);
+                    frac_bits += shift;" "                    frac_bits += shift - bn_digit(bn, shift, t);"
+/tools/bin/replace /build/tcc/tccpp.c "            d = (double)bn[1] * 4294967296.0 + (double)bn[0];
+            d = ldexp(d, exp_val - frac_bits);" "            ld = ldexpl((long double)bn[1] * 4294967296.0 + bn[0], exp_val - frac_bits);
+            d = ld;"
+/tools/bin/replace /build/tcc/tccpp.c "                tokc.f = (float)d;" "                tokc.f = (float)ld;"
+/tools/bin/replace /build/tcc/tccpp.c "                tokc.ld = (long double)d;" "                tokc.ld = ld;"
+/tools/bin/replace /build/tcc/tccpp.c "    unsigned int bn[BN_SIZE];
+    double d;" "    unsigned int bn[BN_SIZE];
+    double d;
+    long double ld;"
+
+# "\u00e9" in a string that is not wide must become the bytes of the character in UTF-8, and \u takes
+# 4 digits, \U takes 8, no more.
+/tools/bin/replace /build/tcc/tccpp.c "                p++;
+                n = 0;
+                for(;;) {
+                    c = *p;" "                p++;
+                digits = c == 'x' ? -1 : c == 'u' ? 4 : 8;
+                n = 0;
+                for (left = digits; left; left--) {
+                    c = *p;"
+/tools/bin/replace /build/tcc/tccpp.c "                    n = n * 16 + c;
+                    p++;
+                }
+                c = n;" "                    n = n * 16 + c;
+                    p++;
+                }
+                c = n;
+                if (digits > 0 && !is_long && n >= 0x80) {
+                    if (n >= 0x10000)
+                        cstr_ccat(outstr, 0xf0 | n >> 18);
+                    if (n >= 0x800)
+                        cstr_ccat(outstr, n >= 0x10000 ? 0x80 | (n >> 12 & 63) : 0xe0 | n >> 12);
+                    cstr_ccat(outstr, n >= 0x800 ? 0x80 | (n >> 6 & 63) : 0xc0 | n >> 6);
+                    c = 0x80 | (n & 63);
+                }"
+/tools/bin/replace /build/tcc/tccpp.c "    int c, n;
+    const uint8_t *p;
+
+    p = buf;" "    int c, n, digits, left;
+    const uint8_t *p;
+
+    p = buf;"
+
+# "c ? table : pointer" is a pointer: its sizeof was the size of the table.
+/tools/bin/replace /build/tcc/tccgen.c "		else
+		  type = type1;
+            } else if (bt1 == VT_FUNC || bt2 == VT_FUNC) {" "		else
+		  type = type1;
+                type.t &= ~VT_ARRAY;
+            } else if (bt1 == VT_FUNC || bt2 == VT_FUNC) {"
+
+# A structure of size 0 takes no register: va_arg did not count it, the call did.
+/tools/bin/replace /build/tcc/x86_64-gen.c "        if (size > 16) {
+            mode = x86_64_mode_memory;
+        } else {" "        if (size > 16) {
+            mode = x86_64_mode_memory;
+        } else if (size == 0) {
+            mode = x86_64_mode_none;
+            ret_t = VT_INT;
+        } else {"
+
+# A bit-field without a name does not change the alignment of a structure: nor of a union.
+/tools/bin/replace /build/tcc/tccgen.c "	        size = (bit_size + 7) >> 3;
+" "	        size = (bit_size + 7) >> 3, align = f->v & SYM_FIRST_ANOM ? 1 : align;
+"
+
+# sizeof(!0) is 4, the size of an int, not of a _Bool.
+/tools/bin/replace /build/tcc/tccgen.c "            vseti(VT_JMP, gvtst(1, 0));
+        }
+        break;
+    case '~':" "            vseti(VT_JMP, gvtst(1, 0));
+        }
+        vtop->type.t = VT_INT;
+        break;
+    case '~':"
+
+# static int n = "abc"[2]; copied 4 bytes of the text. This is not a constant for the C language.
+/tools/bin/replace /build/tcc/tccgen.c '        gen_assign_cast(&dtype);
+        bt = type->t & VT_BTYPE;' '        bt = type->t & VT_BTYPE;
+        if ((vtop->r & VT_LVAL) && (vtop->type.t & VT_BTYPE) != bt)
+            tcc_error("initializer element is not constant");
+        gen_assign_cast(&dtype);'
+
+# do { ... continue; ... break; } while (test()); the test was left out, as what follows a break is
+# never run: but the continue goes there.
+/tools/bin/replace /build/tcc/tccgen.c "        skip(TOK_WHILE);
+        skip('(');" "        nocode_wanted = saved_nocode_wanted;
+        skip(TOK_WHILE);
+        skip('(');"
+
+# The code after a return, a break or a goto is left out, up to the next label. When this label was
+# inside an if or a switch, what follows this if or switch was left out again, up to the next label:
+# "return 0; if (c) { here: x = 7; } x++;" with a goto to here from above did not do x++.
+/tools/bin/replace /build/tcc/tccgen.c "	    nocode_wanted |= 0x20000000;
+        block(bsym, csym, 0);
+	if (cond != 1)" "	    nocode_wanted |= 0x20000000;
+        block(bsym, csym, 0);
+        b = ~nocode_wanted & 0x20000000;
+        saved_nocode_wanted &= ~b;
+	if (cond != 1)"
+/tools/bin/replace /build/tcc/tccgen.c "            gsym(d); /* patch else jmp */
+	    if (cond != 0)" "            gsym(d); /* patch else jmp */
+            saved_nocode_wanted &= nocode_wanted | ~0x20000000;
+	    if (cond != 0 || b)"
+/tools/bin/replace /build/tcc/tccgen.c "        block(&a, csym, 0);
+	nocode_wanted = saved_nocode_wanted;" "        block(&a, csym, 0);
+        d = ~nocode_wanted & 0x20000000;
+	nocode_wanted = saved_nocode_wanted;"
+/tools/bin/replace /build/tcc/tccgen.c "        /* break label */
+        gsym(a);" "        /* break label */
+        gsym(a);
+        if (a || d)
+            nocode_wanted &= ~0x20000000;"
+
+# Tables whose size is known at run time: &table was the address of the place that holds its address,
+# and with "int (*p)[n]", p + 1 went 8 bytes further, whatever n is. The size is an int: it must be
+# made longer before it is multiplied by an index that can be negative.
+/tools/bin/replace /build/tcc/tccgen.c "            test_lvalue();
+        mk_pointer(&vtop->type);
+        gaddrof();
+        break;
+    case '!':" "            test_lvalue();
+        if (vtop->type.t & VT_VLA)
+            gv(RC_INT);
+        mk_pointer(&vtop->type);
+        gaddrof();
+        break;
+    case '!':"
+/tools/bin/replace /build/tcc/tccgen.c "            if (vtop[-1].type.t & VT_VLA) {" \
+  "            if (vtop[-1].type.ref->type.t & VT_VLA) {"
+/tools/bin/replace /build/tcc/tccgen.c "            type1.t &= ~VT_ARRAY;
+            if (vtop[-1].type.t & VT_VLA)
+                vla_runtime_pointed_size(&vtop[-1].type);" "            type1.t &= ~(VT_ARRAY | VT_VLA);
+            if (vtop[-1].type.ref->type.t & VT_VLA)
+                vla_runtime_pointed_size(&vtop[-1].type), gen_cast_s(VT_LLONG);"
+
+# c ? (void)a : (void)b; a value that is not wanted was still loaded: tcc stopped when it was a
+# structure. It is now dropped first, with what goes with it (jumps, place on the x87 stack).
+/tools/bin/replace /build/tcc/tccgen.c "            if (c != 1) {
+                gen_cast(&type);" "            if (c != 1) {
+                if (type.t == VT_VOID)
+                    vpop(), vpushi(0);
+                gen_cast(&type);"
+/tools/bin/replace /build/tcc/tccgen.c "                *vtop = sv;
+                gen_cast(&type);" "                *vtop = sv;
+                if (type.t == VT_VOID)
+                    vpop(), vpushi(0);
+                gen_cast(&type);"
+
+# A full disk: tcc wrote a part of a program or of an archive, and said nothing.
+/tools/bin/replace /build/tcc/tccelf.c "        tcc_output_binary(s1, f, sec_order);
+    fclose(f);
+" '        tcc_output_binary(s1, f, sec_order);
+    file_type = ferror(f);
+    if (fclose(f) || file_type) {
+        tcc_error_noabort("could not write all of %s", filename);
+        return -1;
+    }
+'
+/tools/bin/replace /build/tcc/tcctools.c "    ret = 0;
+the_end:" "    ret = ferror(fo) || ferror(fh);
+the_end:"
+/tools/bin/replace /build/tcc/tcctools.c "    if (fh)
+        fclose(fh);" '    if (fh && (fclose(fh) || ret))
+        ret = 1, fprintf(stderr, "tcc: ar: the archive is not complete\n");'

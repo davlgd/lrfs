@@ -1,0 +1,36 @@
+#!/bin/sh
+# Step 8: the new system, in /system/$TARGET, with glibc and a recent GCC.
+# Runs in the sandbox (/src, /dist, /tools, /build), 25 to 40 minutes with JOBS=4.
+# Each part is a plain list of commands, and can be started again alone when it has failed. When it
+# has worked, it may need 1-sources again, and 5-libraries also needs 2-gcc.
+set -eu
+umask 022
+ulimit -n 1024                         # for gawk, as in step 6
+export JOBS=${JOBS:-4}
+export LC_ALL=C TZ=UTC0 SOURCE_DATE_EPOCH=0 HOME=/build
+export SHELL=/tools/bin/sh CONFIG_SHELL=/tools/bin/sh PATH=/tools/bin
+# Two names for the same processor, as in step 6: BUILD for this machine, TARGET for the new
+# system. What must run during the build is also made for TARGET, but static.
+export BUILD=x86_64-build-linux-gnu TARGET=x86_64-pc-linux-gnu
+export CC_FOR_BUILD="$TARGET-gcc -static" CXX_FOR_BUILD="$TARGET-g++ -static"
+export AR_FOR_BUILD=$TARGET-ar RANLIB_FOR_BUILD=$TARGET-ranlib CFLAGS=-O2 CXXFLAGS=-O2
+
+# The options of the two GCC.
+export GCC_OPTIONS='--enable-languages=c,c++ --disable-bootstrap --disable-multilib --disable-nls
+  --disable-lto --disable-plugin --disable-libcc1 --disable-libgomp --disable-libssp
+  --disable-libquadmath --disable-libitm --disable-libsanitizer --disable-libvtv
+  --disable-libstdcxx-pch --enable-initfini-array --enable-checking=release'
+
+mkdir -p /bin /tmp
+[ -e /bin/sh ] || ln -s /tools/bin/sh /bin/sh
+
+for part in ${*:-1-sources 2-gcc 3-headers 4-glibc 5-libraries 6-binutils 7-bash 8-gcc}; do
+  echo "08-system/$part"
+  start=$(date +%s)
+  sh -eux "/src/08-system/$part" > "/build/$part.log" 2>&1 || {
+    tail -n 30 "/build/$part.log"
+    echo "08-system/$part failed, see /build/$part.log"
+    exit 1
+  }
+  echo "08-system/$part done in $(($(date +%s) - start)) s"
+done
